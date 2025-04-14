@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -52,13 +51,44 @@ const TeamMembersDialog = ({ open, onOpenChange, team }: TeamMembersDialogProps)
     try {
       setLoading(true);
       
-      const { data, error } = await supabase
+      const { data: membersData, error: membersError } = await supabase
         .from('team_members')
-        .select('*, profile:profiles(*)')
+        .select('id, team_id, user_id')
         .eq('team_id', team.id);
         
-      if (error) throw error;
-      setTeamMembers(data);
+      if (membersError) throw membersError;
+      
+      if (!membersData || membersData.length === 0) {
+        setTeamMembers([]);
+        return;
+      }
+      
+      const userIds = membersData.map(member => member.user_id);
+      
+      const { data: profilesData, error: profilesError } = await supabase
+        .from('profiles')
+        .select('*')
+        .in('id', userIds);
+        
+      if (profilesError) throw profilesError;
+      
+      const teamMembersWithProfiles = membersData.map(member => {
+        const profile = profilesData?.find(profile => profile.id === member.user_id) || {
+          id: member.user_id,
+          name: 'Unknown User',
+          avatar: null,
+          role: 'unknown'
+        };
+        
+        return {
+          id: member.id,
+          team_id: member.team_id,
+          user_id: member.user_id,
+          profile: profile
+        };
+      });
+      
+      setTeamMembers(teamMembersWithProfiles);
     } catch (error) {
       console.error('Error fetching team members:', error);
       toast({
@@ -80,10 +110,8 @@ const TeamMembersDialog = ({ open, onOpenChange, team }: TeamMembersDialogProps)
     try {
       setSearchLoading(true);
       
-      // Get all team member user IDs
       const memberIds = teamMembers.map(member => member.profile.id);
       
-      // Search users by name who are not already members
       const { data, error } = await supabase
         .from('profiles')
         .select('*')
@@ -113,10 +141,8 @@ const TeamMembersDialog = ({ open, onOpenChange, team }: TeamMembersDialogProps)
         
       if (error) throw error;
       
-      // Refresh members list
       fetchTeamMembers();
       
-      // Clear search results
       setSearchQuery("");
       setNonMembers([]);
       
@@ -145,7 +171,6 @@ const TeamMembersDialog = ({ open, onOpenChange, team }: TeamMembersDialogProps)
         
       if (error) throw error;
       
-      // Update UI
       setTeamMembers(teamMembers.filter(member => member.id !== memberId));
       
       toast({
@@ -162,14 +187,12 @@ const TeamMembersDialog = ({ open, onOpenChange, team }: TeamMembersDialogProps)
     }
   };
 
-  // Load members when dialog opens
   useEffect(() => {
     if (open && team) {
       fetchTeamMembers();
     }
   }, [open, team]);
 
-  // Search users when query changes
   useEffect(() => {
     const delaySearch = setTimeout(() => {
       if (searchQuery) {
@@ -182,7 +205,6 @@ const TeamMembersDialog = ({ open, onOpenChange, team }: TeamMembersDialogProps)
     return () => clearTimeout(delaySearch);
   }, [searchQuery, teamMembers]);
 
-  // Get initials from name
   const getInitials = (name: string) => {
     return name
       .split(' ')
@@ -214,7 +236,6 @@ const TeamMembersDialog = ({ open, onOpenChange, team }: TeamMembersDialogProps)
               )}
             </div>
             
-            {/* Search Results */}
             {nonMembers.length > 0 && (
               <div className="border rounded-md mt-2 divide-y">
                 {nonMembers.map((user) => (
@@ -246,7 +267,6 @@ const TeamMembersDialog = ({ open, onOpenChange, team }: TeamMembersDialogProps)
             <h3 className="text-sm font-medium mb-2">Team Members ({teamMembers.length})</h3>
           </div>
           
-          {/* Team Members List */}
           <div className="border rounded-md divide-y max-h-64 overflow-y-auto">
             {loading ? (
               <div className="flex items-center justify-center p-4">
