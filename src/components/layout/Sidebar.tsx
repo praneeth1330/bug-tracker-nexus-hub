@@ -1,6 +1,6 @@
 
 import React, { useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import { 
   LayoutDashboard, 
   Bug, 
@@ -10,11 +10,14 @@ import {
   PanelLeft, 
   BarChart3,
   Plus,
-  ClipboardList
+  ClipboardList,
+  UserCircle
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { UserRole, currentUser } from '@/types';
+import { useToast } from '@/hooks/use-toast';
+import { supabase } from '@/integrations/supabase/client';
 
 const NavItem = ({ 
   to, 
@@ -49,10 +52,30 @@ interface SidebarProps {
 
 export const Sidebar = ({ collapsed = false, onToggle }: SidebarProps) => {
   const [isCollapsed, setIsCollapsed] = useState(collapsed);
+  const navigate = useNavigate();
+  const { toast } = useToast();
   
   const toggleSidebar = () => {
     setIsCollapsed(!isCollapsed);
     onToggle?.();
+  };
+
+  const handleLogout = async () => {
+    try {
+      await supabase.auth.signOut();
+      toast({
+        title: "Logged out successfully",
+        description: "You have been logged out of your account",
+      });
+      navigate('/auth');
+    } catch (error) {
+      console.error('Error logging out:', error);
+      toast({
+        variant: "destructive",
+        title: "Error logging out",
+        description: "Please try again",
+      });
+    }
   };
 
   return (
@@ -98,7 +121,7 @@ export const Sidebar = ({ collapsed = false, onToggle }: SidebarProps) => {
               <PanelLeft className="h-5 w-5" />
             </Button>
             
-            <NavLink to="/" end title="Dashboard"
+            <NavLink to="/dashboard" title="Dashboard"
               className={({ isActive }) => cn(
                 "flex items-center justify-center h-10 w-10 rounded-md text-sidebar-foreground transition-colors",
                 isActive 
@@ -131,31 +154,27 @@ export const Sidebar = ({ collapsed = false, onToggle }: SidebarProps) => {
               <Plus className="h-5 w-5" />
             </NavLink>
             
-            {(currentUser.role === 'admin' || currentUser.role === 'lead') && (
-              <>
-                <NavLink to="/teams" title="Teams"
-                  className={({ isActive }) => cn(
-                    "flex items-center justify-center h-10 w-10 rounded-md text-sidebar-foreground transition-colors",
-                    isActive 
-                      ? "bg-sidebar-accent text-sidebar-accent-foreground" 
-                      : "hover:bg-sidebar-accent/50"
-                  )}
-                >
-                  <Users className="h-5 w-5" />
-                </NavLink>
-                
-                <NavLink to="/reports" title="Reports"
-                  className={({ isActive }) => cn(
-                    "flex items-center justify-center h-10 w-10 rounded-md text-sidebar-foreground transition-colors",
-                    isActive 
-                      ? "bg-sidebar-accent text-sidebar-accent-foreground" 
-                      : "hover:bg-sidebar-accent/50"
-                  )}
-                >
-                  <BarChart3 className="h-5 w-5" />
-                </NavLink>
-              </>
-            )}
+            <NavLink to="/teams" title="Teams"
+              className={({ isActive }) => cn(
+                "flex items-center justify-center h-10 w-10 rounded-md text-sidebar-foreground transition-colors",
+                isActive 
+                  ? "bg-sidebar-accent text-sidebar-accent-foreground" 
+                  : "hover:bg-sidebar-accent/50"
+              )}
+            >
+              <Users className="h-5 w-5" />
+            </NavLink>
+            
+            <NavLink to="/reports" title="Reports"
+              className={({ isActive }) => cn(
+                "flex items-center justify-center h-10 w-10 rounded-md text-sidebar-foreground transition-colors",
+                isActive 
+                  ? "bg-sidebar-accent text-sidebar-accent-foreground" 
+                  : "hover:bg-sidebar-accent/50"
+              )}
+            >
+              <BarChart3 className="h-5 w-5" />
+            </NavLink>
             
             <NavLink to="/my-tasks" title="My Tasks"
               className={({ isActive }) => cn(
@@ -168,37 +187,38 @@ export const Sidebar = ({ collapsed = false, onToggle }: SidebarProps) => {
               <ClipboardList className="h-5 w-5" />
             </NavLink>
             
-            {currentUser.role === 'admin' && (
-              <NavLink to="/settings" title="Settings"
-                className={({ isActive }) => cn(
-                  "flex items-center justify-center h-10 w-10 rounded-md text-sidebar-foreground transition-colors",
-                  isActive 
-                    ? "bg-sidebar-accent text-sidebar-accent-foreground" 
-                    : "hover:bg-sidebar-accent/50"
-                )}
-              >
-                <Settings className="h-5 w-5" />
-              </NavLink>
-            )}
+            <NavLink to="/settings" title="Settings"
+              className={({ isActive }) => cn(
+                "flex items-center justify-center h-10 w-10 rounded-md text-sidebar-foreground transition-colors",
+                isActive 
+                  ? "bg-sidebar-accent text-sidebar-accent-foreground" 
+                  : "hover:bg-sidebar-accent/50"
+              )}
+            >
+              <Settings className="h-5 w-5" />
+            </NavLink>
+
+            <NavLink to="/profile" title="Profile"
+              className={({ isActive }) => cn(
+                "flex items-center justify-center h-10 w-10 rounded-md text-sidebar-foreground transition-colors",
+                isActive 
+                  ? "bg-sidebar-accent text-sidebar-accent-foreground" 
+                  : "hover:bg-sidebar-accent/50"
+              )}
+            >
+              <UserCircle className="h-5 w-5" />
+            </NavLink>
           </>
         ) : (
           <>
-            <NavItem to="/" icon={LayoutDashboard} end>Dashboard</NavItem>
+            <NavItem to="/dashboard" icon={LayoutDashboard} end>Dashboard</NavItem>
             <NavItem to="/bugs" icon={Bug}>Bugs</NavItem>
             <NavItem to="/report-bug" icon={Plus}>Report Bug</NavItem>
-            
-            {(currentUser.role === 'admin' || currentUser.role === 'lead') && (
-              <>
-                <NavItem to="/teams" icon={Users}>Teams</NavItem>
-                <NavItem to="/reports" icon={BarChart3}>Reports</NavItem>
-              </>
-            )}
-            
+            <NavItem to="/teams" icon={Users}>Teams</NavItem>
+            <NavItem to="/reports" icon={BarChart3}>Reports</NavItem>
             <NavItem to="/my-tasks" icon={ClipboardList}>My Tasks</NavItem>
-            
-            {currentUser.role === 'admin' && (
-              <NavItem to="/settings" icon={Settings}>Settings</NavItem>
-            )}
+            <NavItem to="/settings" icon={Settings}>Settings</NavItem>
+            <NavItem to="/profile" icon={UserCircle}>Profile</NavItem>
           </>
         )}
       </div>
@@ -232,6 +252,7 @@ export const Sidebar = ({ collapsed = false, onToggle }: SidebarProps) => {
           variant="ghost"
           size={isCollapsed ? "icon" : "default"}
           className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          onClick={handleLogout}
         >
           <LogOut className={cn("h-5 w-5", !isCollapsed && "mr-2")} />
           {!isCollapsed && "Logout"}

@@ -1,10 +1,10 @@
 
 import { useState, useEffect } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Header from './Header';
-import { useLocation } from 'react-router-dom';
 import { cn } from '@/lib/utils';
+import { useToast } from '@/hooks/use-toast';
 
 interface LayoutProps {
   children?: React.ReactNode;
@@ -14,6 +14,8 @@ const Layout = ({ children }: LayoutProps) => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [pageTitle, setPageTitle] = useState('Dashboard');
   const location = useLocation();
+  const navigate = useNavigate();
+  const { toast } = useToast();
   
   const handleToggleSidebar = () => {
     setSidebarCollapsed(!sidebarCollapsed);
@@ -21,13 +23,15 @@ const Layout = ({ children }: LayoutProps) => {
   
   useEffect(() => {
     const path = location.pathname;
-    if (path === '/') setPageTitle('Dashboard');
+    if (path === '/' || path === '/dashboard') setPageTitle('Dashboard');
     else if (path === '/bugs') setPageTitle('Bugs');
     else if (path === '/report-bug') setPageTitle('Report Bug');
     else if (path === '/teams') setPageTitle('Teams');
     else if (path === '/reports') setPageTitle('Reports');
     else if (path === '/my-tasks') setPageTitle('My Tasks');
     else if (path === '/settings') setPageTitle('Settings');
+    else if (path === '/profile') setPageTitle('Profile');
+    else if (path.startsWith('/bugs/')) setPageTitle('Bug Details');
     else setPageTitle('NexusBug');
   }, [location]);
   
