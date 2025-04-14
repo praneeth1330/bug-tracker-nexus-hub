@@ -9,6 +9,7 @@ import Index from "./pages/Index";
 import Dashboard from "./pages/Dashboard";
 import Bugs from "./pages/Bugs";
 import ReportBug from "./pages/ReportBug";
+import Teams from "./pages/Teams";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -25,8 +26,8 @@ const App = () => (
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/bugs" element={<Bugs />} />
             <Route path="/report-bug" element={<ReportBug />} />
+            <Route path="/teams" element={<Teams />} />
             {/* These routes are placeholders for future implementation */}
-            <Route path="/teams" element={<div className="p-6">Teams page (coming soon)</div>} />
             <Route path="/reports" element={<div className="p-6">Reports page (coming soon)</div>} />
             <Route path="/my-tasks" element={<div className="p-6">My Tasks page (coming soon)</div>} />
             <Route path="/settings" element={<div className="p-6">Settings page (coming soon)</div>} />
