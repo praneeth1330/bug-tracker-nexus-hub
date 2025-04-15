@@ -1,5 +1,4 @@
-
-import React, { useState } from 'react';
+import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { 
   LayoutDashboard, 
@@ -15,45 +14,25 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { UserRole, currentUser } from '@/types';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
-
-const NavItem = ({ 
-  to, 
-  icon: Icon, 
-  children, 
-  end = false 
-}: { 
-  to: string; 
-  icon: React.ElementType; 
-  children: React.ReactNode;
-  end?: boolean;
-}) => (
-  <NavLink 
-    to={to} 
-    end={end}
-    className={({ isActive }) => cn(
-      "flex items-center gap-3 px-3 py-2 rounded-md text-sidebar-foreground transition-colors",
-      isActive 
-        ? "bg-sidebar-accent text-sidebar-accent-foreground" 
-        : "hover:bg-sidebar-accent/50"
-    )}
-  >
-    <Icon className="h-5 w-5" />
-    <span>{children}</span>
-  </NavLink>
-);
+import { Tables } from '@/integrations/supabase/types';
 
 interface SidebarProps {
   collapsed?: boolean;
   onToggle?: () => void;
+  userProfile?: Tables['profiles']['Row'] | null;
 }
 
-export const Sidebar = ({ collapsed = false, onToggle }: SidebarProps) => {
-  const [isCollapsed, setIsCollapsed] = useState(collapsed);
+export const Sidebar = ({ 
+  collapsed = false, 
+  onToggle, 
+  userProfile 
+}: SidebarProps) => {
   const navigate = useNavigate();
   const { toast } = useToast();
+  
+  const [isCollapsed, setIsCollapsed] = useState(collapsed);
   
   const toggleSidebar = () => {
     setIsCollapsed(!isCollapsed);
@@ -81,7 +60,7 @@ export const Sidebar = ({ collapsed = false, onToggle }: SidebarProps) => {
   return (
     <div className={cn(
       "h-screen bg-sidebar fixed left-0 top-0 z-40 flex flex-col transition-all duration-300",
-      isCollapsed ? "w-16" : "w-64"
+      collapsed ? "w-16" : "w-64"
     )}>
       <div className="flex items-center justify-between h-16 px-4 border-b border-sidebar-border">
         <div className={cn(
@@ -225,41 +204,67 @@ export const Sidebar = ({ collapsed = false, onToggle }: SidebarProps) => {
       
       <div className={cn(
         "p-4 border-t border-sidebar-border flex items-center",
-        isCollapsed ? "justify-center" : "justify-between"
+        collapsed ? "justify-center" : "justify-between"
       )}>
-        {!isCollapsed && (
+        {!collapsed && userProfile && (
           <div className="flex items-center gap-2">
             <div className="h-8 w-8 rounded-full bg-sidebar-accent overflow-hidden">
-              {currentUser.avatar ? (
+              {userProfile.avatar ? (
                 <img 
-                  src={currentUser.avatar} 
-                  alt={currentUser.name} 
+                  src={userProfile.avatar} 
+                  alt={userProfile.name} 
                   className="h-full w-full object-cover"
                 />
               ) : (
                 <div className="h-full w-full flex items-center justify-center bg-primary text-primary-foreground">
-                  {currentUser.name.charAt(0)}
+                  {userProfile.name.charAt(0)}
                 </div>
               )}
             </div>
             <div>
-              <p className="text-sm font-medium text-sidebar-foreground">{currentUser.name}</p>
-              <p className="text-xs text-sidebar-foreground/70 capitalize">{currentUser.role}</p>
+              <p className="text-sm font-medium text-sidebar-foreground">{userProfile.name}</p>
+              <p className="text-xs text-sidebar-foreground/70 capitalize">{userProfile.role}</p>
             </div>
           </div>
         )}
         <Button
           variant="ghost"
-          size={isCollapsed ? "icon" : "default"}
+          size={collapsed ? "icon" : "default"}
           className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
           onClick={handleLogout}
         >
-          <LogOut className={cn("h-5 w-5", !isCollapsed && "mr-2")} />
-          {!isCollapsed && "Logout"}
+          <LogOut className={cn("h-5 w-5", !collapsed && "mr-2")} />
+          {!collapsed && "Logout"}
         </Button>
       </div>
     </div>
   );
 };
+
+const NavItem = ({ 
+  to, 
+  icon: Icon, 
+  children, 
+  end = false 
+}: { 
+  to: string; 
+  icon: React.ElementType; 
+  children: React.ReactNode;
+  end?: boolean;
+}) => (
+  <NavLink 
+    to={to} 
+    end={end}
+    className={({ isActive }) => cn(
+      "flex items-center gap-3 px-3 py-2 rounded-md text-sidebar-foreground transition-colors",
+      isActive 
+        ? "bg-sidebar-accent text-sidebar-accent-foreground" 
+        : "hover:bg-sidebar-accent/50"
+    )}
+  >
+    <Icon className="h-5 w-5" />
+    <span>{children}</span>
+  </NavLink>
+);
 
 export default Sidebar;

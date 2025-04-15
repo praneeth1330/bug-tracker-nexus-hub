@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
@@ -6,15 +5,12 @@ import Header from './Header';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
+import { Tables } from '@/integrations/supabase/types';
 
-interface LayoutProps {
-  children?: React.ReactNode;
-}
-
-const Layout = ({ children }: LayoutProps) => {
+const Layout = () => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [pageTitle, setPageTitle] = useState('Dashboard');
-  const [userProfile, setUserProfile] = useState(null);
+  const [userProfile, setUserProfile] = useState<Tables['profiles']['Row'] | null>(null);
   const [loading, setLoading] = useState(true);
   const location = useLocation();
   const navigate = useNavigate();
@@ -30,7 +26,6 @@ const Layout = ({ children }: LayoutProps) => {
           return;
         }
         
-        // Fetch user profile
         const { data: profile, error } = await supabase
           .from('profiles')
           .select('*')
@@ -83,8 +78,8 @@ const Layout = ({ children }: LayoutProps) => {
     <div className="min-h-screen flex bg-background">
       <Sidebar 
         collapsed={sidebarCollapsed} 
-        onToggle={handleToggleSidebar} 
-        userProfile={userProfile} 
+        onToggle={() => setSidebarCollapsed(!sidebarCollapsed)} 
+        userProfile={userProfile}
       />
       
       <div className={cn(

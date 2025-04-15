@@ -1,7 +1,6 @@
-
-import { useState } from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useToast } from "@/components/ui/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { Bug, Upload, Video, ArrowUp, X } from "lucide-react";
 import {
   Card,
@@ -30,11 +29,12 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
-import { BugPriority } from "@/types";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { supabase } from "@/integrations/supabase/client";
+
+const bugPriorityOptions = ["low", "medium", "high", "critical"] as const;
 
 const formSchema = z.object({
   title: z.string().min(5, {
@@ -43,22 +43,20 @@ const formSchema = z.object({
   description: z.string().min(10, {
     message: "Description must be at least 10 characters.",
   }),
-  priority: z.enum(["low", "medium", "high", "critical"] as const),
-  projectId: z.string(),
+  priority: z.enum(bugPriorityOptions),
+  project_id: z.string(),
   environment: z.string().optional(),
   stepsToReproduce: z.string().optional(),
   expectedResult: z.string().optional(),
   actualResult: z.string().optional(),
 });
 
-// Define project options
 const projectOptions = [
   { id: "1", name: "Amorphic" },
   { id: "2", name: "IDP" },
   { id: "3", name: "BI" }
 ];
 
-// Define environment options
 const environmentOptions = [
   { id: "dev", name: "dev" },
   { id: "dev1", name: "dev1" },
@@ -86,7 +84,7 @@ const BugReportForm = () => {
       title: "",
       description: "",
       priority: "medium",
-      projectId: "",
+      project_id: "",
       environment: "",
       stepsToReproduce: "",
       expectedResult: "",
@@ -98,35 +96,48 @@ const BugReportForm = () => {
     setIsSubmitting(true);
     
     try {
-      console.log("Form values:", values);
-      console.log("Attachments:", attachments);
-      console.log("Screen recording:", screenRecording);
-      console.log("Annotated images:", annotatedImages);
-      
       const { data: { user } } = await supabase.auth.getUser();
       
       if (!user) {
         throw new Error("User not authenticated");
       }
       
+      const { data, error } = await supabase
+        .from("bugs")
+        .insert({
+          title: values.title,
+          description: values.description,
+          status: 'open',
+          priority: values.priority,
+          project_id: values.project_id,
+          environment: values.environment,
+          steps_to_reproduce: values.stepsToReproduce,
+          expected_result: values.expectedResult,
+          actual_result: values.actualResult,
+          reporter_id: user.id
+        })
+        .select();
+      
+      if (error) throw error;
+      
       // First upload any attachments to storage
       const uploadedAttachments = [];
       
       // Upload regular attachments
       for (const file of attachments) {
-        const { data, error } = await supabase.storage
+        const { data: uploadData, error: uploadError } = await supabase.storage
           .from("bug_attachments")
           .upload(`${Date.now()}_${file.name}`, file);
         
-        if (error) throw error;
+        if (uploadError) throw uploadError;
         
-        const { data: { publicUrl } } = supabase.storage
+        const { data: publicUrlData } = supabase.storage
           .from("bug_attachments")
-          .getPublicUrl(data.path);
+          .getPublicUrl(uploadData.path);
         
         uploadedAttachments.push({
           name: file.name,
-          url: publicUrl,
+          url: publicUrlData.publicUrl,
           type: file.type,
           size: file.size
         });
@@ -135,19 +146,19 @@ const BugReportForm = () => {
       // Upload screen recording if exists
       if (screenRecording) {
         const filename = `screen_recording_${Date.now()}.webm`;
-        const { data, error } = await supabase.storage
+        const { data: uploadData, error: uploadError } = await supabase.storage
           .from("bug_attachments")
           .upload(filename, screenRecording);
         
-        if (error) throw error;
+        if (uploadError) throw uploadError;
         
-        const { data: { publicUrl } } = supabase.storage
+        const { data: publicUrlData } = supabase.storage
           .from("bug_attachments")
-          .getPublicUrl(data.path);
+          .getPublicUrl(uploadData.path);
         
         uploadedAttachments.push({
           name: 'Screen Recording',
-          url: publicUrl,
+          url: publicUrlData.publicUrl,
           type: screenRecording.type,
           size: screenRecording.size
         });
@@ -158,42 +169,23 @@ const BugReportForm = () => {
         const blob = await fetch(item.annotatedUrl).then(r => r.blob());
         const filename = `annotated_${Date.now()}_${item.file.name}`;
         
-        const { data, error } = await supabase.storage
+        const { data: uploadData, error: uploadError } = await supabase.storage
           .from("bug_attachments")
           .upload(filename, blob);
           
-        if (error) throw error;
+        if (uploadError) throw uploadError;
         
-        const { data: { publicUrl } } = supabase.storage
+        const { data: publicUrlData } = supabase.storage
           .from("bug_attachments")
-          .getPublicUrl(data.path);
+          .getPublicUrl(uploadData.path);
         
         uploadedAttachments.push({
           name: `Annotated: ${item.file.name}`,
-          url: publicUrl,
+          url: publicUrlData.publicUrl,
           type: blob.type,
           size: blob.size
         });
       }
-      
-      // Then insert the bug report
-      const { data, error } = await supabase
-        .from("bugs")
-        .insert({
-          title: values.title,
-          description: values.description,
-          status: 'open',
-          priority: values.priority,
-          projectId: values.projectId,
-          environment: values.environment,
-          stepsToReproduce: values.stepsToReproduce,
-          expectedResult: values.expectedResult,
-          actualResult: values.actualResult,
-          reporterId: user.id
-        })
-        .select();
-      
-      if (error) throw error;
       
       // Add attachments
       if (uploadedAttachments.length > 0 && data && data[0]) {
@@ -403,7 +395,7 @@ const BugReportForm = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <FormField
                 control={form.control}
-                name="projectId"
+                name="project_id"
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Project*</FormLabel>

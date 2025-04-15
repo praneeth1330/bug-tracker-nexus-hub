@@ -1,4 +1,3 @@
-
 import { useState } from 'react';
 import { Video, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
