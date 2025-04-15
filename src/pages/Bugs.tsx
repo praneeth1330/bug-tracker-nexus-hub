@@ -9,24 +9,89 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "sonner";
 
 const fetchBugs = async (): Promise<Bug[]> => {
-  const { data, error } = await supabase
-    .from('bugs')
-    .select(`
-      *,
-      reporter:reporter_id(id, name, email, avatar, role),
-      assignee:assignee_id(id, name, email, avatar, role),
-      project:project_id(id, name, description)
-    `)
-    .order('created_at', { ascending: false });
+  try {
+    // First, fetch the bugs
+    const { data: bugsData, error: bugsError } = await supabase
+      .from('bugs')
+      .select('*')
+      .order('created_at', { ascending: false });
 
-  if (error) {
+    if (bugsError) throw bugsError;
+
+    // Fetch profiles for reporter_ids and assignee_ids in a separate query
+    const uniqueUserIds = new Set<string>();
+    bugsData.forEach(bug => {
+      if (bug.reporter_id) uniqueUserIds.add(bug.reporter_id);
+      if (bug.assignee_id) uniqueUserIds.add(bug.assignee_id);
+    });
+    
+    const { data: profilesData, error: profilesError } = await supabase
+      .from('profiles')
+      .select('*')
+      .in('id', Array.from(uniqueUserIds));
+    
+    if (profilesError) throw profilesError;
+    
+    const profilesMap = new Map(profilesData.map(profile => [profile.id, profile]));
+
+    // Fetch projects data
+    const { data: projectsData, error: projectsError } = await supabase
+      .from('projects')
+      .select('*');
+    
+    if (projectsError) throw projectsError;
+    
+    const projectsMap = new Map(projectsData.map(project => [project.id, project]));
+
+    // Map the data to our Bug type
+    const bugs: Bug[] = bugsData.map(bug => ({
+      id: bug.id,
+      title: bug.title,
+      description: bug.description,
+      status: bug.status as BugStatus,
+      priority: bug.priority,
+      projectId: bug.project_id || "",
+      project: bug.project_id ? projectsMap.get(bug.project_id) || { 
+        id: bug.project_id, 
+        name: "Unknown Project", 
+        description: "", 
+        teams: [] 
+      } : { id: "", name: "No Project", description: "", teams: [] },
+      moduleId: bug.module_id,
+      module: bug.module_id,
+      environment: bug.environment || "",
+      stepsToReproduce: bug.steps_to_reproduce || "",
+      expectedResult: bug.expected_result || "",
+      actualResult: bug.actual_result || "",
+      reporterId: bug.reporter_id,
+      reporter: profilesMap.get(bug.reporter_id) ? {
+        id: bug.reporter_id,
+        name: profilesMap.get(bug.reporter_id)?.name || "Unknown User",
+        email: "", // Not provided in profiles table
+        role: profilesMap.get(bug.reporter_id)?.role || "developer",
+        avatar: profilesMap.get(bug.reporter_id)?.avatar || undefined
+      } : { id: bug.reporter_id, name: "Unknown User", email: "", role: "developer" },
+      assigneeId: bug.assignee_id,
+      assignee: bug.assignee_id && profilesMap.get(bug.assignee_id) ? {
+        id: bug.assignee_id,
+        name: profilesMap.get(bug.assignee_id)?.name || "Unknown User",
+        email: "", // Not provided in profiles table
+        role: profilesMap.get(bug.assignee_id)?.role || "developer",
+        avatar: profilesMap.get(bug.assignee_id)?.avatar || undefined
+      } : undefined,
+      teamId: bug.team_id,
+      createdAt: bug.created_at || new Date().toISOString(),
+      updatedAt: bug.updated_at || new Date().toISOString(),
+    }));
+    
+    return bugs;
+  } catch (error) {
     console.error("Error fetching bugs:", error);
-    throw new Error(error.message);
+    throw error;
   }
-
-  return data || [];
 };
 
 const Bugs = () => {
@@ -44,6 +109,7 @@ const Bugs = () => {
   }) || [];
 
   if (error) {
+    toast.error(`Error loading bugs: ${(error as Error).message}`);
     return (
       <div className="container mx-auto py-6 px-4">
         <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded">
