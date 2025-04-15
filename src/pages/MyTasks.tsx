@@ -7,8 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Loader2 } from 'lucide-react';
 import { useToast } from '@/components/ui/use-toast';
-
-type BugStatus = 'open' | 'in-progress' | 'resolved' | 'closed';
+import { BugStatus } from '@/types';
 
 interface Bug {
   id: string;
@@ -22,12 +21,8 @@ interface Bug {
   updated_at: string;
   project_id: string | null;
   environment: string | null;
-  reporter: {
-    name: string;
-  } | null;
-  assignee: {
-    name: string;
-  } | null;
+  reporter_name?: string;
+  assignee_name?: string;
 }
 
 const MyTasks = () => {
@@ -49,7 +44,7 @@ const MyTasks = () => {
           return;
         }
         
-        // Fixed query - properly joining with profiles table
+        // Modified query to fetch data without using foreign key relationships
         const { data, error } = await supabase
           .from('bugs')
           .select(`
@@ -63,16 +58,48 @@ const MyTasks = () => {
             created_at,
             updated_at,
             project_id,
-            environment,
-            reporter:profiles!reporter_id(name),
-            assignee:profiles!assignee_id(name)
+            environment
           `)
           .eq('assignee_id', user.id);
           
         if (error) throw error;
         
-        console.info(`Fetched ${data.length} bugs`);
-        setBugs(data);
+        // Now fetch the profiles separately
+        if (data && data.length > 0) {
+          // Get unique reporter and assignee IDs
+          const userIds = new Set<string>();
+          data.forEach(bug => {
+            if (bug.reporter_id) userIds.add(bug.reporter_id);
+            if (bug.assignee_id) userIds.add(bug.assignee_id);
+          });
+          
+          // Fetch profiles for all those IDs
+          const { data: profilesData, error: profilesError } = await supabase
+            .from('profiles')
+            .select('id, name')
+            .in('id', Array.from(userIds));
+            
+          if (profilesError) throw profilesError;
+          
+          // Create a map of profile IDs to names
+          const profileMap = new Map();
+          profilesData?.forEach(profile => {
+            profileMap.set(profile.id, profile.name);
+          });
+          
+          // Add reporter and assignee names to the bugs
+          const bugsWithNames = data.map(bug => ({
+            ...bug,
+            reporter_name: profileMap.get(bug.reporter_id) || 'Unknown',
+            assignee_name: profileMap.get(bug.assignee_id) || 'Unknown'
+          }));
+          
+          console.info(`Fetched ${bugsWithNames.length} bugs`);
+          setBugs(bugsWithNames);
+        } else {
+          console.info('No bugs found');
+          setBugs([]);
+        }
       } catch (error) {
         console.error('Error fetching bugs:', error);
         toast({
@@ -151,7 +178,7 @@ const MyTasks = () => {
                   </Badge>
                 </div>
                 <CardDescription>
-                  ID: {bug.id} • Reporter: {bug.reporter?.name || 'Unknown'}
+                  ID: {bug.id} • Reporter: {bug.reporter_name || 'Unknown'}
                 </CardDescription>
               </CardHeader>
               <CardContent>
