@@ -16,7 +16,7 @@ type UserWithProfile = {
   id: string;
   email: string;
   created_at: string;
-  profile?: Tables<'profiles'>;
+  profile?: Tables<'profiles'> | null;
 }
 
 const UserManagement = () => {
@@ -52,12 +52,12 @@ const UserManagement = () => {
           }
           
           // Combine users with their profiles
-          const usersWithProfiles: UserWithProfile[] = data.map(user => {
+          const usersWithProfiles = data.map(user => {
             const userProfile = profiles?.find(profile => profile.id === user.id);
             return {
               ...user,
-              profile: userProfile
-            };
+              profile: userProfile || null
+            } as UserWithProfile;
           });
           
           setUsers(usersWithProfiles);
@@ -94,10 +94,9 @@ const UserManagement = () => {
           user.id === userId 
             ? { 
                 ...user, 
-                profile: { 
-                  ...(user.profile || {}), 
-                  role: newRole 
-                } 
+                profile: user.profile 
+                  ? { ...user.profile, role: newRole } 
+                  : { id: userId, role: newRole, name: 'Unknown' }
               } 
             : user
         )
