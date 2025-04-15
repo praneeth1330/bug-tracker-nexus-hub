@@ -69,12 +69,13 @@ const BugList = ({
   // Delete bug mutation
   const deleteBugMutation = useMutation({
     mutationFn: async (bugId: string) => {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('bugs')
         .delete()
         .eq('id', bugId);
         
       if (error) throw error;
+      return data;
     },
     onSuccess: () => {
       toast.success('Bug deleted successfully');
@@ -233,6 +234,27 @@ const BugList = ({
 
   const handleAddBug = () => {
     navigate("/report-bug");
+  };
+
+  // Always check if we have valid bug IDs when performing database operations
+  const verifyBugExists = async (bugId: string): Promise<boolean> => {
+    try {
+      const { data, error } = await supabase
+        .from('bugs')
+        .select('id')
+        .eq('id', bugId)
+        .maybeSingle(); // Using maybeSingle() instead of single() to avoid PGRST116 error
+      
+      if (error) {
+        console.error("Error verifying bug existence:", error);
+        return false;
+      }
+      
+      return !!data;
+    } catch (error) {
+      console.error("Exception while verifying bug:", error);
+      return false;
+    }
   };
 
   return (
