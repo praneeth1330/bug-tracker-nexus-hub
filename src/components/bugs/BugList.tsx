@@ -65,26 +65,22 @@ const BugList = ({
   const [bugToDelete, setBugToDelete] = useState<BugType | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
-  // Delete bug mutation
   const deleteBugMutation = useMutation({
     mutationFn: async (bugId: string) => {
       try {
         console.log("Deleting bug with ID:", bugId);
         
-        // First verify bug exists
         const bugExists = await verifyBugExists(bugId);
         if (!bugExists) {
           console.log("Bug not found:", bugId);
           throw new Error(`Bug ${bugId} not found`);
         }
         
-        // Get all attachments for the bug
         const { data: attachmentsData } = await supabase
           .from('attachments')
           .select('url')
           .eq('bug_id', bugId);
         
-        // Delete files from storage
         if (attachmentsData && attachmentsData.length > 0) {
           console.log("Found attachments to delete:", attachmentsData.length);
           for (const attachment of attachmentsData) {
@@ -102,7 +98,6 @@ const BugList = ({
           }
         }
         
-        // Delete all attachments for the bug
         const { error: attachmentsError } = await supabase
           .from('attachments')
           .delete()
@@ -113,7 +108,6 @@ const BugList = ({
           throw attachmentsError;
         }
         
-        // Delete all comments for the bug
         const { error: commentsError } = await supabase
           .from('bug_comments')
           .delete()
@@ -124,7 +118,6 @@ const BugList = ({
           throw commentsError;
         }
         
-        // Finally delete the bug itself
         const { error: bugError } = await supabase
           .from('bugs')
           .delete()
@@ -144,10 +137,8 @@ const BugList = ({
     },
     onSuccess: () => {
       toast.success('Bug deleted successfully');
-      // Update the bug list after deletion
       queryClient.invalidateQueries({ queryKey: ['bugs'] });
       
-      // Also update displayBugs immediately for better UX
       if (bugToDelete) {
         setDisplayBugs((prev) => prev.filter((bug) => bug.id !== bugToDelete.id));
       }
@@ -201,6 +192,25 @@ const BugList = ({
       deleteBugMutation.mutate(bugToDelete.id);
       setDeleteDialogOpen(false);
       setBugToDelete(null);
+    }
+  };
+
+  const handleAssignToSelf = async (bugId: string) => {
+    try {
+      const { error } = await supabase
+        .from('bugs')
+        .update({ 
+          assignee_id: currentUser.id,
+          updated_at: new Date().toISOString() 
+        })
+        .eq('id', bugId);
+      
+      if (error) throw error;
+      
+      toast.success('Bug assigned to you');
+      queryClient.invalidateQueries({ queryKey: ['bugs'] });
+    } catch (error) {
+      toast.error(`Failed to assign bug: ${(error as Error).message}`);
     }
   };
 
@@ -259,47 +269,57 @@ const BugList = ({
       header: "",
       accessorKey: "actions",
       enableSorting: false,
-      cell: (row: BugType) => (
-        <div className="flex justify-end">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon">
-                <MoreHorizontal className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => navigate(`/bugs/${row.id}`)}>
-                View Details
-              </DropdownMenuItem>
-              {(currentUser.role === "admin" ||
-                currentUser.role === "lead" ||
-                currentUser.id === row.assigneeId) && (
-                <>
-                  <DropdownMenuItem>Edit</DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  {!row.assigneeId && (
-                    <DropdownMenuItem onClick={() => toast("Assign functionality not implemented yet")}>Assign to me</DropdownMenuItem>
-                  )}
-                  <DropdownMenuItem onClick={() => toast("Status change not implemented in this view")}>Change Status</DropdownMenuItem>
-                </>
-              )}
-              {(currentUser.role === "admin" ||
-                currentUser.role === "lead" ||
-                currentUser.id === row.reporterId) && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem 
-                    className="text-destructive flex items-center"
-                    onClick={() => handleDeleteBug(row)}
-                  >
-                    <Trash2 className="h-4 w-4 mr-1" /> Delete
-                  </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      ),
+      cell: (row: BugType) => {
+        const userRole = currentUser.role;
+        const isDeveloper = userRole === 'developer';
+        const canAssignToAnyone = ['admin', 'lead', 'qa'].includes(userRole);
+        
+        return (
+          <div className="flex justify-end">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon">
+                  <MoreHorizontal className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => navigate(`/bugs/${row.id}`)}>
+                  View Details
+                </DropdownMenuItem>
+                {(currentUser.role === "admin" ||
+                  currentUser.role === "lead" ||
+                  currentUser.id === row.assigneeId) && (
+                  <>
+                    <DropdownMenuItem>Edit</DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    {!row.assigneeId && (
+                      <DropdownMenuItem onClick={() => isDeveloper 
+                        ? handleAssignToSelf(row.id)
+                        : toast("Assign functionality not implemented yet")}>
+                        {isDeveloper ? "Assign to me" : "Assign"}
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem onClick={() => toast("Status change not implemented in this view")}>Change Status</DropdownMenuItem>
+                  </>
+                )}
+                {(currentUser.role === "admin" ||
+                  currentUser.role === "lead" ||
+                  currentUser.id === row.reporterId) && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem 
+                      className="text-destructive flex items-center"
+                      onClick={() => handleDeleteBug(row)}
+                    >
+                      <Trash2 className="h-4 w-4 mr-1" /> Delete
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        );
+      },
     },
   ];
 
@@ -307,7 +327,6 @@ const BugList = ({
     navigate("/report-bug");
   };
 
-  // Always check if we have valid bug IDs when performing database operations
   const verifyBugExists = async (bugId: string): Promise<boolean> => {
     try {
       console.log("Verifying bug exists:", bugId);
@@ -371,7 +390,6 @@ const BugList = ({
         )}
       </CardContent>
 
-      {/* Delete confirmation dialog */}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>

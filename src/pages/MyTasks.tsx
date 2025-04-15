@@ -95,7 +95,7 @@ const MyTasks = () => {
           }));
           
           console.info(`Fetched ${bugsWithNames.length} bugs`);
-          setBugs(bugsWithNames);
+          setBugs(bugsWithNames as Bug[]);
         } else {
           console.info('No bugs found');
           setBugs([]);

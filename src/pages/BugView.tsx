@@ -61,6 +61,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { FileInput } from '@/components/bugs/FileInput';
 import { ActivityLog } from '@/components/activity/ActivityLog';
+import RoleBasedAssignButton from '@/components/bugs/RoleBasedAssignButton';
 
 const getCurrentUser = async () => {
   const { data } = await supabase.auth.getSession();
@@ -536,6 +537,15 @@ const BugView = () => {
         throw new Error('No user selected');
       }
       
+      if (!currentUser) {
+        throw new Error('You must be logged in to assign bugs');
+      }
+      
+      // Client-side role validation
+      if (!['admin', 'lead', 'qa'].includes(currentUser.role) && userId !== currentUser.id) {
+        throw new Error('Developers can only assign bugs to themselves');
+      }
+      
       const { data, error } = await supabase
         .from('bugs')
         .update({ 
@@ -544,7 +554,7 @@ const BugView = () => {
         })
         .eq('id', bugId as string)
         .select();
-        
+      
       if (error) throw error;
       return data;
     },
@@ -1235,54 +1245,21 @@ const BugView = () => {
                     )}
                   </div>
                 </div>
-                <Dialog open={assigneeDialogOpen} onOpenChange={setAssigneeDialogOpen}>
-                  <DialogTrigger asChild>
-                    <Button variant="outline" size="sm" className="flex items-center gap-1">
-                      <UserPlus className="h-3 w-3" /> Change
-                    </Button>
-                  </DialogTrigger>
-                  <DialogContent>
-                    <DialogHeader>
-                      <DialogTitle>Assign Bug</DialogTitle>
-                      <DialogDescription>
-                        Select a team member to assign this bug to.
-                      </DialogDescription>
-                    </DialogHeader>
-                    <div className="py-4">
-                      <div className="space-y-4">
-                        {availableUsers.map(user => (
-                          <div key={user.id} className="flex items-center gap-2">
-                            <input
-                              type="radio"
-                              id={`user-${user.id}`}
-                              name="assignee"
-                              value={user.id}
-                              checked={selectedAssigneeId === user.id}
-                              onChange={() => setSelectedAssigneeId(user.id)}
-                              className="h-4 w-4"
-                            />
-                            <label htmlFor={`user-${user.id}`} className="flex items-center gap-2 text-sm">
-                              <Avatar className="h-5 w-5">
-                                {user.avatar ? (
-                                  <AvatarImage src={user.avatar} alt={user.name} />
-                                ) : (
-                                  <AvatarFallback>{user.name.charAt(0)}</AvatarFallback>
-                                )}
-                              </Avatar>
-                              {user.name} <span className="text-xs text-muted-foreground">({user.role})</span>
-                            </label>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                    <DialogFooter>
-                      <Button variant="outline" onClick={() => setAssigneeDialogOpen(false)}>Cancel</Button>
-                      <Button onClick={handleAssignToUser} disabled={!selectedAssigneeId}>
-                        Assign
-                      </Button>
-                    </DialogFooter>
-                  </DialogContent>
-                </Dialog>
+                
+                {currentUser && (
+                  <RoleBasedAssignButton
+                    currentUserRole={currentUser.role}
+                    currentUserId={currentUser.id}
+                    assigneeId={bug.assignee_id}
+                    availableUsers={availableUsers}
+                    selectedAssigneeId={selectedAssigneeId}
+                    setSelectedAssigneeId={setSelectedAssigneeId}
+                    dialogOpen={assigneeDialogOpen}
+                    setDialogOpen={setAssigneeDialogOpen}
+                    onAssignToUser={handleAssignToUser}
+                    onAssignToMe={handleAssignToMe}
+                  />
+                )}
               </div>
             </CardContent>
           </Card>
