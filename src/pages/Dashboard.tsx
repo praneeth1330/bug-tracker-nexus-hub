@@ -63,8 +63,30 @@ const Dashboard = () => {
           
         if (error) throw error;
         
-        // Transform to our Bug type
-        const transformedBugs: Bug[] = bugsData || [];
+        // Transform to match Bug type
+        const transformedBugs: Bug[] = bugsData?.map(bug => ({
+          id: bug.id,
+          title: bug.title,
+          description: bug.description,
+          status: bug.status,
+          priority: bug.priority,
+          projectId: bug.project_id || "",
+          project: null, // Would need to fetch full project data if needed
+          reporterId: bug.reporter_id,
+          reporter: bug.reporter,
+          assigneeId: bug.assignee_id || "",
+          assignee: bug.assignee,
+          createdAt: bug.created_at,
+          updatedAt: bug.updated_at || bug.created_at,
+          environment: bug.environment,
+          stepsToReproduce: bug.steps_to_reproduce,
+          expectedResult: bug.expected_result,
+          actualResult: bug.actual_result,
+          teamId: bug.team_id || "",
+          team: null, // Would need to fetch full team data if needed
+          moduleId: bug.module_id || ""
+        })) || [];
+        
         setBugs(transformedBugs);
         
         // Calculate priority distribution

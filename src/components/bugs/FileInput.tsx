@@ -1,7 +1,7 @@
 
 import React, { useRef, useState } from 'react';
 import { Button } from "@/components/ui/button";
-import { PaperClip, X } from "lucide-react";
+import { Paperclip, X } from "lucide-react";
 
 interface FileInputProps {
   onChange: (files: FileList | null) => void;
@@ -40,7 +40,7 @@ export const FileInput = ({ onChange }: FileInputProps) => {
           size="sm"
           onClick={() => inputRef.current?.click()}
         >
-          <PaperClip className="mr-2 h-4 w-4" />
+          <Paperclip className="mr-2 h-4 w-4" />
           Attach Files
         </Button>
         <input
