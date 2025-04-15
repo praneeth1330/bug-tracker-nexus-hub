@@ -54,8 +54,8 @@ export function UserDetailsDialog({ userId, open, onOpenChange }: UserDetailsPro
     try {
       setLoading(true);
       
-      // Get user details using the admin function
-      const { data: userData, error: userError } = await supabase.rpc('admin_get_user_by_id', {
+      // Get user details using the get_user_by_id function from public schema
+      const { data: userData, error: userError } = await supabase.rpc('get_user_by_id', {
         user_id: id
       });
       
@@ -287,3 +287,4 @@ export function UserDetailsDialog({ userId, open, onOpenChange }: UserDetailsPro
     </Dialog>
   );
 }
+
