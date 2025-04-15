@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -40,7 +41,7 @@ import {
   File
 } from 'lucide-react';
 import { toast } from "sonner";
-import { Bug, BugStatus } from '@/types';
+import { Bug, BugStatus, BugPriority } from '@/types';
 import { cn } from '@/lib/utils';
 import { supabase } from '@/integrations/supabase/client';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -104,6 +105,13 @@ interface Attachment {
   comment_id?: string | null;
 }
 
+interface User {
+  id: string;
+  name: string;
+  avatar?: string | null;
+  role: string;
+}
+
 const BugView = () => {
   const { bugId } = useParams();
   const navigate = useNavigate();
@@ -122,6 +130,9 @@ const BugView = () => {
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
   const [files, setFiles] = useState<FileList | null>(null);
   const [commentFiles, setCommentFiles] = useState<FileList | null>(null);
+  const [assigneeDialogOpen, setAssigneeDialogOpen] = useState(false);
+  const [selectedAssigneeId, setSelectedAssigneeId] = useState<string>("");
+  const [availableUsers, setAvailableUsers] = useState<User[]>([]);
 
   useEffect(() => {
     const fetchUser = async () => {
@@ -141,6 +152,32 @@ const BugView = () => {
     
     fetchUser();
   }, [navigate]);
+
+  useEffect(() => {
+    const fetchAvailableUsers = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('*');
+          
+        if (error) throw error;
+        
+        if (data && data.length > 0) {
+          const users = data.map(user => ({
+            id: user.id,
+            name: user.name,
+            avatar: user.avatar,
+            role: user.role
+          }));
+          setAvailableUsers(users);
+        }
+      } catch (error) {
+        console.error('Error fetching users:', error);
+      }
+    };
+    
+    fetchAvailableUsers();
+  }, []);
 
   const statusColors = {
     'open': 'bg-yellow-100 text-yellow-800 border-yellow-200',
@@ -245,8 +282,25 @@ const BugView = () => {
             } : undefined
           };
         });
+
+        // Get comment attachments
+        const { data: commentAttachments, error: attachmentError } = await supabase
+          .from('attachments')
+          .select('*')
+          .in('comment_id', comments.map(c => c.id));
+
+        if (attachmentError) throw attachmentError;
         
-        return commentsWithUsers;
+        // Attach files to comments
+        const commentsWithAttachments = commentsWithUsers.map(comment => {
+          const attachments = commentAttachments?.filter(a => a.comment_id === comment.id) || [];
+          return {
+            ...comment,
+            attachments
+          };
+        });
+        
+        return commentsWithAttachments;
       }
       
       return comments || [];
@@ -389,6 +443,26 @@ const BugView = () => {
     }
   });
 
+  const updateBugPriorityMutation = useMutation({
+    mutationFn: async (priority: BugPriority) => {
+      const { data, error } = await supabase
+        .from('bugs')
+        .update({ priority, updated_at: new Date().toISOString() })
+        .eq('id', bugId as string)
+        .select();
+        
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['bug', bugId] });
+      toast.success('Bug priority updated');
+    },
+    onError: (error) => {
+      toast.error(`Failed to update priority: ${(error as Error).message}`);
+    }
+  });
+
   const assignToMeMutation = useMutation({
     mutationFn: async () => {
       if (!currentUser) {
@@ -416,14 +490,74 @@ const BugView = () => {
     }
   });
 
+  const assignToUserMutation = useMutation({
+    mutationFn: async (userId: string) => {
+      if (!userId) {
+        throw new Error('No user selected');
+      }
+      
+      const { data, error } = await supabase
+        .from('bugs')
+        .update({ 
+          assignee_id: userId,
+          updated_at: new Date().toISOString() 
+        })
+        .eq('id', bugId as string)
+        .select();
+        
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['bug', bugId] });
+      setAssigneeDialogOpen(false);
+      setSelectedAssigneeId("");
+      toast.success('Bug assigned successfully');
+    },
+    onError: (error) => {
+      toast.error(`Failed to assign bug: ${(error as Error).message}`);
+    }
+  });
+
   const deleteBugMutation = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase
+      // First, delete all attachments related to this bug
+      const { data: attachmentsData } = await supabase
+        .from('attachments')
+        .select('id')
+        .eq('bug_id', bugId as string);
+        
+      if (attachmentsData && attachmentsData.length > 0) {
+        const { error: attachmentsError } = await supabase
+          .from('attachments')
+          .delete()
+          .eq('bug_id', bugId as string);
+          
+        if (attachmentsError) throw attachmentsError;
+      }
+      
+      // Next, delete all comments related to this bug
+      const { data: commentsData } = await supabase
+        .from('bug_comments')
+        .select('id')
+        .eq('bug_id', bugId as string);
+        
+      if (commentsData && commentsData.length > 0) {
+        const { error: commentsError } = await supabase
+          .from('bug_comments')
+          .delete()
+          .eq('bug_id', bugId as string);
+          
+        if (commentsError) throw commentsError;
+      }
+      
+      // Finally, delete the bug itself
+      const { error: bugError } = await supabase
         .from('bugs')
         .delete()
         .eq('id', bugId as string);
         
-      if (error) throw error;
+      if (bugError) throw bugError;
     },
     onSuccess: () => {
       toast.success('Bug deleted successfully');
@@ -431,6 +565,7 @@ const BugView = () => {
     },
     onError: (error) => {
       toast.error(`Failed to delete bug: ${(error as Error).message}`);
+      console.error('Delete error:', error);
     }
   });
 
@@ -511,7 +646,7 @@ const BugView = () => {
       return uploadResults;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['bug', bugId] });
+      queryClient.invalidateQueries({ queryKey: ['bug-attachments', bugId] });
       toast.success('Files uploaded successfully');
       setFiles(null);
       setUploadDialogOpen(false);
@@ -548,8 +683,20 @@ const BugView = () => {
     assignToMeMutation.mutate();
   };
 
+  const handleAssignToUser = () => {
+    if (selectedAssigneeId) {
+      assignToUserMutation.mutate(selectedAssigneeId);
+    } else {
+      toast.error('Please select a user to assign the bug to');
+    }
+  };
+
   const handleStatusChange = (status: BugStatus) => {
     updateBugStatusMutation.mutate(status);
+  };
+
+  const handlePriorityChange = (priority: BugPriority) => {
+    updateBugPriorityMutation.mutate(priority);
   };
 
   const handleDelete = () => {
@@ -872,7 +1019,7 @@ const BugView = () => {
                 </div>
               ) : comments && comments.length > 0 ? (
                 <div className="space-y-6">
-                  {comments.map((comment: BugComment) => (
+                  {comments.map((comment: any) => (
                     <div key={comment.id} className="flex gap-4">
                       <Avatar className="h-10 w-10">
                         {comment.user?.avatar ? (
@@ -894,13 +1041,24 @@ const BugView = () => {
                         </div>
                         <p className="text-sm">{comment.content}</p>
 
-                        <div className="flex flex-wrap gap-2">
-                          {commentFiles && Array.from(commentFiles).map((file, index) => (
-                            <div key={index} className="text-xs bg-muted px-2 py-1 rounded">
-                              {file.name}
-                            </div>
-                          ))}
-                        </div>
+                        {/* Display attached files to this comment */}
+                        {comment.attachments && comment.attachments.length > 0 && (
+                          <div className="flex flex-wrap gap-2 mt-2">
+                            {comment.attachments.map((attachment: Attachment) => (
+                              <div key={attachment.id} className="flex items-center gap-1 text-xs bg-muted p-1 rounded">
+                                <a
+                                  href={attachment.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-blue-600 hover:text-blue-800 flex items-center"
+                                >
+                                  <File className="h-3 w-3 mr-1" />
+                                  {attachment.name}
+                                </a>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -978,9 +1136,54 @@ const BugView = () => {
                     )}
                   </div>
                 </div>
-                <Button variant="outline" size="sm" className="flex items-center gap-1">
-                  <UserPlus className="h-3 w-3" /> Change
-                </Button>
+                <Dialog open={assigneeDialogOpen} onOpenChange={setAssigneeDialogOpen}>
+                  <DialogTrigger asChild>
+                    <Button variant="outline" size="sm" className="flex items-center gap-1">
+                      <UserPlus className="h-3 w-3" /> Change
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Assign Bug</DialogTitle>
+                      <DialogDescription>
+                        Select a team member to assign this bug to.
+                      </DialogDescription>
+                    </DialogHeader>
+                    <div className="py-4">
+                      <div className="space-y-4">
+                        {availableUsers.map(user => (
+                          <div key={user.id} className="flex items-center gap-2">
+                            <input
+                              type="radio"
+                              id={`user-${user.id}`}
+                              name="assignee"
+                              value={user.id}
+                              checked={selectedAssigneeId === user.id}
+                              onChange={() => setSelectedAssigneeId(user.id)}
+                              className="h-4 w-4"
+                            />
+                            <label htmlFor={`user-${user.id}`} className="flex items-center gap-2 text-sm">
+                              <Avatar className="h-5 w-5">
+                                {user.avatar ? (
+                                  <AvatarImage src={user.avatar} alt={user.name} />
+                                ) : (
+                                  <AvatarFallback>{user.name.charAt(0)}</AvatarFallback>
+                                )}
+                              </Avatar>
+                              {user.name} <span className="text-xs text-muted-foreground">({user.role})</span>
+                            </label>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                    <DialogFooter>
+                      <Button variant="outline" onClick={() => setAssigneeDialogOpen(false)}>Cancel</Button>
+                      <Button onClick={handleAssignToUser} disabled={!selectedAssigneeId}>
+                        Assign
+                      </Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
               </div>
             </CardContent>
           </Card>
@@ -1034,16 +1237,16 @@ const BugView = () => {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent>
-                  <DropdownMenuItem onClick={() => toast("Priority change not implemented yet")}>
+                  <DropdownMenuItem onClick={() => handlePriorityChange('low')}>
                     Low
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => toast("Priority change not implemented yet")}>
+                  <DropdownMenuItem onClick={() => handlePriorityChange('medium')}>
                     Medium
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => toast("Priority change not implemented yet")}>
+                  <DropdownMenuItem onClick={() => handlePriorityChange('high')}>
                     High
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => toast("Priority change not implemented yet")}>
+                  <DropdownMenuItem onClick={() => handlePriorityChange('critical')}>
                     Critical
                   </DropdownMenuItem>
                 </DropdownMenuContent>
