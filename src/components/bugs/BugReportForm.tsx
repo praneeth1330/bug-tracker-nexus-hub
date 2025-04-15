@@ -1,8 +1,7 @@
-
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
-import { Bug, Upload, Video, ArrowUp, X } from "lucide-react";
+import { Bug, Upload, Video } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -54,7 +53,6 @@ const formSchema = z.object({
   actualResult: z.string().optional(),
 });
 
-// Updated projects with UUID format
 const projectOptions = [
   { id: "00000000-0000-0000-0000-000000000001", name: "Amorphic" },
   { id: "00000000-0000-0000-0000-000000000002", name: "IDP" },
@@ -85,7 +83,7 @@ const BugReportForm = () => {
       title: "",
       description: "",
       priority: "medium",
-      project_id: "",
+      project_id: projectOptions[0].id,
       environment: "",
       stepsToReproduce: "",
       expectedResult: "",
@@ -103,7 +101,6 @@ const BugReportForm = () => {
         throw new Error("User not authenticated");
       }
       
-      // Insert the bug without providing an ID - Supabase will generate it
       const { data, error } = await supabase
         .from("bugs")
         .insert({
@@ -121,6 +118,9 @@ const BugReportForm = () => {
         .select();
       
       if (error) throw error;
+      
+      const bugId = data?.[0]?.id;
+      if (!bugId) throw new Error("Failed to get bug ID");
       
       const uploadedAttachments = [];
       
@@ -185,9 +185,7 @@ const BugReportForm = () => {
         });
       }
       
-      if (uploadedAttachments.length > 0 && data && data[0]) {
-        const bugId = data[0].id;
-        
+      if (uploadedAttachments.length > 0 && bugId) {
         const attachmentRecords = uploadedAttachments.map(att => ({
           bug_id: bugId,
           name: att.name,
@@ -465,7 +463,6 @@ const BugReportForm = () => {
               />
             </div>
             
-            {/* Use the ScreenRecorder component */}
             <ScreenRecorder 
               onRecordingComplete={handleRecordingComplete} 
             />
@@ -487,7 +484,19 @@ const BugReportForm = () => {
                     type="file"
                     multiple
                     className="hidden"
-                    onChange={handleFileChange}
+                    onChange={(e) => {
+                      if (e.target.files) {
+                        const newFiles = Array.from(e.target.files);
+                        setAttachments(prev => [...prev, ...newFiles]);
+                        
+                        newFiles.forEach(file => {
+                          if (file.type.startsWith('image/')) {
+                            const url = URL.createObjectURL(file);
+                            setPreviewImages(prev => [...prev, {file, url}]);
+                          }
+                        });
+                      }
+                    }}
                   />
                   <span className="text-sm text-muted-foreground">
                     Upload screenshots, videos, or logs.
@@ -560,6 +569,23 @@ const BugReportForm = () => {
           </form>
         </Form>
       </CardContent>
+      
+      {selectedImage && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <Card className="w-full max-w-4xl max-h-[90vh] overflow-auto">
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle>Annotate Image</CardTitle>
+              <Button variant="ghost" onClick={() => setSelectedImage(null)}>✕</Button>
+            </CardHeader>
+            <CardContent>
+              <ImageAnnotator 
+                imageUrl={selectedImage.url}
+                onSave={saveAnnotatedImage}
+              />
+            </CardContent>
+          </Card>
+        </div>
+      )}
     </Card>
   );
 };
