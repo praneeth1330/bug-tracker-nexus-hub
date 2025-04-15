@@ -271,7 +271,7 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
       
       if (values.attachments && values.attachments.length > 0) {
         const uploadPromises = values.attachments.map(async (file) => {
-          const fileName = `${bugId}/${Date.now()}-${file.name}`;
+          const fileName = `${currentUser.id}/${bugId}/${Date.now()}-${file.name}`;
           
           try {
             const { error: uploadError, data } = await supabase.storage
@@ -306,16 +306,26 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
             }
             
             return publicUrl;
-          } catch (error: any) {
+          } catch (error) {
             console.error("Error in upload process:", error);
+            toast({
+              variant: "destructive",
+              title: "Upload Failed",
+              description: `Failed to upload ${file.name}: ${(error as Error).message}`
+            });
             return null;
           }
         });
         
         try {
           await Promise.all(uploadPromises);
-        } catch (uploadError: any) {
+        } catch (uploadError) {
           console.error("Error uploading files:", uploadError);
+          toast({
+            variant: "warning",
+            title: "Some uploads failed",
+            description: "The bug report was created but some attachments could not be uploaded."
+          });
         }
       }
       
