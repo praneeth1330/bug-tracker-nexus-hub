@@ -12,7 +12,7 @@ BEGIN
     COALESCE(NEW.raw_user_meta_data->>'name', NEW.email),
     NULL,
     CASE 
-      WHEN (SELECT COUNT(*) FROM public.profiles) = 0 THEN 'admin'
+      WHEN NOT EXISTS (SELECT 1 FROM public.profiles) THEN 'admin'
       ELSE 'developer'
     END
   );

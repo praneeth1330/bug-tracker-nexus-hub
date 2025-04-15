@@ -57,25 +57,46 @@ const Dashboard = () => {
       try {
         setLoading(true);
         
-        const { data: bugsData, error } = await supabase
+        // First fetch bugs data
+        const { data: bugsData, error: bugsError } = await supabase
           .from('bugs')
-          .select('*, reporter:reporter_id(name), assignee:assignee_id(name)');
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(10);
           
-        if (error) throw error;
+        if (bugsError) throw bugsError;
+        
+        // Then separately fetch profiles for reporters and assignees
+        const reporterIds = bugsData?.map(bug => bug.reporter_id).filter(Boolean) || [];
+        const assigneeIds = bugsData?.map(bug => bug.assignee_id).filter(Boolean) || [];
+        const userIds = [...new Set([...reporterIds, ...assigneeIds])];
+        
+        const { data: profilesData, error: profilesError } = await supabase
+          .from('profiles')
+          .select('*')
+          .in('id', userIds);
+          
+        if (profilesError) throw profilesError;
+        
+        // Create a map of user profiles by ID for easy lookup
+        const profilesMap = new Map();
+        profilesData?.forEach(profile => {
+          profilesMap.set(profile.id, profile);
+        });
         
         // Transform to match Bug type
         const transformedBugs: Bug[] = bugsData?.map(bug => ({
           id: bug.id,
           title: bug.title,
           description: bug.description,
-          status: bug.status,
-          priority: bug.priority,
+          status: bug.status as Bug['status'],
+          priority: bug.priority as Bug['priority'],
           projectId: bug.project_id || "",
           project: null, // Would need to fetch full project data if needed
           reporterId: bug.reporter_id,
-          reporter: bug.reporter,
+          reporter: profilesMap.get(bug.reporter_id) || null,
           assigneeId: bug.assignee_id || "",
-          assignee: bug.assignee,
+          assignee: bug.assignee_id ? profilesMap.get(bug.assignee_id) || null : null,
           createdAt: bug.created_at,
           updatedAt: bug.updated_at || bug.created_at,
           environment: bug.environment,
