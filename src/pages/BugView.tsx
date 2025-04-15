@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -283,7 +282,6 @@ const BugView = () => {
           };
         });
 
-        // Get comment attachments
         const { data: commentAttachments, error: attachmentError } = await supabase
           .from('attachments')
           .select('*')
@@ -291,7 +289,6 @@ const BugView = () => {
 
         if (attachmentError) throw attachmentError;
         
-        // Attach files to comments
         const commentsWithAttachments = commentsWithUsers.map(comment => {
           const attachments = commentAttachments?.filter(a => a.comment_id === comment.id) || [];
           return {
@@ -521,43 +518,52 @@ const BugView = () => {
 
   const deleteBugMutation = useMutation({
     mutationFn: async () => {
-      // First, delete all attachments related to this bug
-      const { data: attachmentsData } = await supabase
-        .from('attachments')
-        .select('id')
-        .eq('bug_id', bugId as string);
+      try {
+        const { data: attachmentsData } = await supabase
+          .from('attachments')
+          .select('url')
+          .eq('bug_id', bugId as string);
+          
+        if (attachmentsData && attachmentsData.length > 0) {
+          for (const attachment of attachmentsData) {
+            const url = attachment.url;
+            try {
+              const path = url.split('bug_attachments/')[1];
+              if (path) {
+                await supabase.storage
+                  .from('bug_attachments')
+                  .remove([path]);
+              }
+            } catch (error) {
+              console.error('Error deleting file from storage:', error);
+            }
+          }
+        }
         
-      if (attachmentsData && attachmentsData.length > 0) {
         const { error: attachmentsError } = await supabase
           .from('attachments')
           .delete()
           .eq('bug_id', bugId as string);
           
         if (attachmentsError) throw attachmentsError;
-      }
-      
-      // Next, delete all comments related to this bug
-      const { data: commentsData } = await supabase
-        .from('bug_comments')
-        .select('id')
-        .eq('bug_id', bugId as string);
         
-      if (commentsData && commentsData.length > 0) {
         const { error: commentsError } = await supabase
           .from('bug_comments')
           .delete()
           .eq('bug_id', bugId as string);
           
         if (commentsError) throw commentsError;
-      }
-      
-      // Finally, delete the bug itself
-      const { error: bugError } = await supabase
-        .from('bugs')
-        .delete()
-        .eq('id', bugId as string);
         
-      if (bugError) throw bugError;
+        const { error: bugError } = await supabase
+          .from('bugs')
+          .delete()
+          .eq('id', bugId as string);
+          
+        if (bugError) throw bugError;
+      } catch (error) {
+        console.error('Error during bug deletion:', error);
+        throw error;
+      }
     },
     onSuccess: () => {
       toast.success('Bug deleted successfully');
@@ -1041,7 +1047,6 @@ const BugView = () => {
                         </div>
                         <p className="text-sm">{comment.content}</p>
 
-                        {/* Display attached files to this comment */}
                         {comment.attachments && comment.attachments.length > 0 && (
                           <div className="flex flex-wrap gap-2 mt-2">
                             {comment.attachments.map((attachment: Attachment) => (
@@ -1271,7 +1276,7 @@ const BugView = () => {
           <AlertDialogHeader>
             <AlertDialogTitle>Are you sure?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will permanently delete the bug {bugId}. This action cannot be undone.
+              This will permanently delete the bug {bugId} and all related data. This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

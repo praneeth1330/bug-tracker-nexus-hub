@@ -17,7 +17,7 @@ export const supabase = createClient<Database>(
       persistSession: true
     },
     global: {
-      fetch: (...args) => fetch(...args)
+      fetch: (...args: Parameters<typeof fetch>) => fetch(...args)
     }
   }
 );
