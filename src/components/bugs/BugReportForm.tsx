@@ -1,7 +1,7 @@
 
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { useForm } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import {
@@ -20,14 +20,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import {
   Alert,
   AlertDescription,
@@ -50,12 +42,12 @@ const FormSchema = z.object({
   description: z.string().min(10, "Description must be at least 10 characters"),
   priority: z.enum(["low", "medium", "high", "critical"]),
   status: z.enum(["open", "in-progress", "resolved", "closed", "in-review", "reopened"]).default("open"),
-  projectId: z.string().uuid().optional().nullable(),
-  moduleId: z.string().optional().nullable(),
+  project_id: z.string().uuid().optional().nullable(),
+  module_id: z.string().optional().nullable(),
   environment: z.string().optional().nullable(),
-  stepsToReproduce: z.string().optional().nullable(),
-  expectedResult: z.string().optional().nullable(),
-  actualResult: z.string().optional().nullable(),
+  steps_to_reproduce: z.string().optional().nullable(),
+  expected_result: z.string().optional().nullable(),
+  actual_result: z.string().optional().nullable(),
   files: z
     .array(
       z.object({
@@ -85,12 +77,12 @@ const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit = () => {} }) =>
       description: "",
       priority: "medium",
       status: "open",
-      projectId: null,
-      moduleId: null,
+      project_id: null,
+      module_id: null,
       environment: null,
-      stepsToReproduce: null,
-      expectedResult: null,
-      actualResult: null,
+      steps_to_reproduce: null,
+      expected_result: null,
+      actual_result: null,
       files: [],
     },
   });
@@ -181,7 +173,7 @@ const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit = () => {} }) =>
     setStatus('loading');
     
     try {
-      // First insert the bug
+      // First insert the bug without an ID - let Supabase generate the ID
       const { data: bugData, error: bugError } = await supabase
         .from('bugs')
         .insert({
@@ -189,12 +181,12 @@ const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit = () => {} }) =>
           description: values.description,
           priority: values.priority,
           status: values.status || "open",
-          project_id: values.projectId,
-          module_id: values.moduleId || null,
+          project_id: values.project_id,
+          module_id: values.module_id || null,
           environment: values.environment || null,
-          steps_to_reproduce: values.stepsToReproduce || null,
-          expected_result: values.expectedResult || null,
-          actual_result: values.actualResult || null,
+          steps_to_reproduce: values.steps_to_reproduce || null,
+          expected_result: values.expected_result || null,
+          actual_result: values.actual_result || null,
           reporter_id: currentUser.id,
         })
         .select('id')
@@ -204,22 +196,52 @@ const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit = () => {} }) =>
         throw bugError;
       }
       
+      console.log("Bug created successfully:", bugData);
+      
+      // Check if storage bucket exists, if not create it
+      const { data: checkBucket } = await supabase
+        .storage
+        .getBucket('bug_attachments');
+        
+      if (!checkBucket) {
+        console.log("Creating bug_attachments bucket");
+        const { error: bucketError } = await supabase
+          .storage
+          .createBucket('bug_attachments', {
+            public: false,
+            fileSizeLimit: 10485760, // 10MB
+          });
+          
+        if (bucketError) {
+          console.error("Error creating bucket:", bucketError);
+        }
+      }
+      
       // Upload files if any
       if (selectedFiles.length > 0 && bugData?.id) {
         await Promise.all(selectedFiles.map(async ({ file }) => {
           const fileExt = file.name.split('.').pop();
           const filePath = `${bugData.id}/${Date.now()}.${fileExt}`;
           
-          const { error: uploadError } = await supabase.storage
+          console.log(`Uploading ${file.name} to ${filePath}`);
+          
+          const { error: uploadError, data: uploadData } = await supabase.storage
             .from('bug_attachments')
             .upload(filePath, file);
             
-          if (uploadError) throw uploadError;
+          if (uploadError) {
+            console.error("File upload error:", uploadError);
+            throw uploadError;
+          }
+          
+          console.log("File uploaded successfully:", uploadData);
           
           // Get file URL
           const { data: urlData } = supabase.storage
             .from('bug_attachments')
             .getPublicUrl(filePath);
+            
+          console.log("File public URL:", urlData);
             
           // Save attachment reference in the database
           const { error: attachmentError } = await supabase
@@ -232,7 +254,12 @@ const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit = () => {} }) =>
               url: urlData.publicUrl
             });
             
-          if (attachmentError) throw attachmentError;
+          if (attachmentError) {
+            console.error("Attachment record error:", attachmentError);
+            throw attachmentError;
+          }
+          
+          console.log("Attachment record created successfully");
         }));
       }
       
@@ -345,7 +372,7 @@ const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit = () => {} }) =>
 
           <FormField
             control={form.control}
-            name="projectId"
+            name="project_id"
             render={({ field }) => (
               <FormItem>
                 <FormLabel>Project</FormLabel>
@@ -392,7 +419,7 @@ const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit = () => {} }) =>
 
         <FormField
           control={form.control}
-          name="stepsToReproduce"
+          name="steps_to_reproduce"
           render={({ field }) => (
             <FormItem>
               <FormLabel>Steps to Reproduce</FormLabel>
@@ -412,7 +439,7 @@ const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit = () => {} }) =>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <FormField
             control={form.control}
-            name="expectedResult"
+            name="expected_result"
             render={({ field }) => (
               <FormItem>
                 <FormLabel>Expected Result</FormLabel>
@@ -431,7 +458,7 @@ const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit = () => {} }) =>
 
           <FormField
             control={form.control}
-            name="actualResult"
+            name="actual_result"
             render={({ field }) => (
               <FormItem>
                 <FormLabel>Actual Result</FormLabel>
