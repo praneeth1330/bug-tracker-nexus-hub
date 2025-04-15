@@ -33,6 +33,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { supabase } from "@/integrations/supabase/client";
+import ImageAnnotator from "./ImageAnnotator";
+import ScreenRecorder from "./ScreenRecorder";
 
 const bugPriorityOptions = ["low", "medium", "high", "critical"] as const;
 
@@ -120,10 +122,8 @@ const BugReportForm = () => {
       
       if (error) throw error;
       
-      // First upload any attachments to storage
       const uploadedAttachments = [];
       
-      // Upload regular attachments
       for (const file of attachments) {
         const { data: uploadData, error: uploadError } = await supabase.storage
           .from("bug_attachments")
@@ -143,7 +143,6 @@ const BugReportForm = () => {
         });
       }
       
-      // Upload screen recording if exists
       if (screenRecording) {
         const filename = `screen_recording_${Date.now()}.webm`;
         const { data: uploadData, error: uploadError } = await supabase.storage
@@ -164,7 +163,6 @@ const BugReportForm = () => {
         });
       }
       
-      // Upload annotated images if exists
       for (const item of annotatedImages) {
         const blob = await fetch(item.annotatedUrl).then(r => r.blob());
         const filename = `annotated_${Date.now()}_${item.file.name}`;
@@ -187,7 +185,6 @@ const BugReportForm = () => {
         });
       }
       
-      // Add attachments
       if (uploadedAttachments.length > 0 && data && data[0]) {
         const bugId = data[0].id;
         
@@ -229,7 +226,6 @@ const BugReportForm = () => {
       const newFiles = Array.from(e.target.files);
       setAttachments(prev => [...prev, ...newFiles]);
       
-      // Create preview URLs for image files
       newFiles.forEach(file => {
         if (file.type.startsWith('image/')) {
           const url = URL.createObjectURL(file);
@@ -244,22 +240,19 @@ const BugReportForm = () => {
     const removedFile = newAttachments.splice(index, 1)[0];
     setAttachments(newAttachments);
     
-    // Also remove from preview images if it exists there
     setPreviewImages(prev => prev.filter(p => p.file !== removedFile));
     
-    // If this was the selected image, clear selection
     if (selectedImage?.file === removedFile) {
       setSelectedImage(null);
     }
     
-    // Remove from annotated images if it exists there
     setAnnotatedImages(prev => prev.filter(p => p.file !== removedFile));
   };
   
   const startScreenRecording = async () => {
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({ 
-        video: { cursor: "always" },
+        video: { cursor: "always" as any },
         audio: true 
       });
       
@@ -278,11 +271,9 @@ const BugReportForm = () => {
         setScreenRecording(blob);
         setIsRecording(false);
         
-        // Add to attachments
         const file = new File([blob], `screen-recording-${Date.now()}.webm`, { type: 'video/webm' });
         setAttachments(prev => [...prev, file]);
         
-        // Stop all tracks
         stream.getTracks().forEach(track => track.stop());
       };
       
@@ -527,7 +518,6 @@ const BugReportForm = () => {
               />
             </div>
             
-            {/* Screen Recording Controls */}
             <div className="border rounded-md p-4 bg-muted/20">
               <Label htmlFor="screen-recording" className="font-medium mb-2 block">Screen Recording</Label>
               <p className="text-sm text-muted-foreground mb-4">

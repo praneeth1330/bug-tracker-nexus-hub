@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,10 +23,25 @@ import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 
+interface UserSettings {
+  language: string;
+  timezone: string;
+  autoRefresh: boolean;
+  compactView: boolean;
+  theme: string;
+  fontSize: string;
+  emailNotifications: boolean;
+  pushNotifications: boolean;
+  bugAssigned: boolean;
+  bugUpdated: boolean;
+  bugComments: boolean;
+  bugResolved: boolean;
+}
+
 const Settings = () => {
   const [saving, setSaving] = useState(false);
   const { toast } = useToast();
-  const [settings, setSettings] = useState({
+  const [settings, setSettings] = useState<UserSettings>({
     language: "en",
     timezone: "utc",
     autoRefresh: true,
@@ -132,14 +146,14 @@ const Settings = () => {
     }
   };
 
-  const handleToggle = (key, value) => {
+  const handleToggle = (key: keyof UserSettings, value: boolean) => {
     setSettings(prev => ({
       ...prev,
       [key]: value
     }));
   };
 
-  const handleChange = (key, value) => {
+  const handleChange = (key: keyof UserSettings, value: string) => {
     setSettings(prev => ({
       ...prev,
       [key]: value

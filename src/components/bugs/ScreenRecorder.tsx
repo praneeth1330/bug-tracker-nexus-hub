@@ -1,3 +1,4 @@
+
 import { useState } from 'react';
 import { Video, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -18,7 +19,7 @@ const ScreenRecorder = ({ onRecordingComplete }: ScreenRecorderProps) => {
   const startScreenRecording = async () => {
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({ 
-        video: { cursor: "always" },
+        video: { cursor: "always" as any },
         audio: true 
       });
       
