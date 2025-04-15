@@ -1,6 +1,6 @@
 
 import { useState } from 'react';
-import { Bell, Search, LogOut, User } from 'lucide-react';
+import { Bell, Search, LogOut, User, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -14,6 +14,8 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { supabase } from '@/integrations/supabase/client';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '@/hooks/use-toast';
+import { useNotifications } from '@/hooks/use-notifications';
+import { cn } from '@/lib/utils';
 
 interface HeaderProps {
   title?: string;
@@ -24,6 +26,14 @@ const Header = ({ title = 'Dashboard', userProfile }: HeaderProps) => {
   const [searchQuery, setSearchQuery] = useState('');
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { 
+    notifications, 
+    unreadCount, 
+    loading, 
+    markAsRead, 
+    markAllAsRead, 
+    formatTime 
+  } = useNotifications();
 
   const handleLogout = async () => {
     try {
@@ -55,6 +65,13 @@ const Header = ({ title = 'Dashboard', userProfile }: HeaderProps) => {
       .toUpperCase()
       .substring(0, 2);
   };
+
+  const handleNotificationClick = (id: string, bugId?: string) => {
+    markAsRead(id);
+    if (bugId) {
+      navigate(`/bugs/${bugId}`);
+    }
+  };
   
   return (
     <header className="h-16 border-b border-border flex items-center px-4 bg-background justify-between">
@@ -75,45 +92,61 @@ const Header = ({ title = 'Dashboard', userProfile }: HeaderProps) => {
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="icon" className="relative">
               <Bell className="h-5 w-5" />
-              <span className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-destructive text-destructive-foreground text-xs flex items-center justify-center">
-                3
-              </span>
+              {unreadCount > 0 && (
+                <span className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-destructive text-destructive-foreground text-xs flex items-center justify-center">
+                  {unreadCount}
+                </span>
+              )}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-80">
-            <div className="p-2">
+            <div className="p-2 flex items-center justify-between">
               <h3 className="font-medium text-sm">Notifications</h3>
+              {unreadCount > 0 && (
+                <Button 
+                  variant="ghost" 
+                  size="sm" 
+                  className="h-8 text-xs"
+                  onClick={markAllAsRead}
+                >
+                  <Check className="mr-1 h-3 w-3" />
+                  Mark all as read
+                </Button>
+              )}
             </div>
             <DropdownMenuSeparator />
             <div className="max-h-80 overflow-y-auto">
-              <DropdownMenuItem className="p-3 cursor-pointer">
-                <div>
-                  <p className="text-sm font-medium">Bug assigned to you: BUG-002</p>
-                  <p className="text-sm text-muted-foreground">Dashboard charts not loading data</p>
-                  <p className="text-xs text-muted-foreground mt-1">2 hours ago</p>
+              {loading ? (
+                <div className="p-4 text-center text-muted-foreground">
+                  Loading notifications...
                 </div>
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem className="p-3 cursor-pointer">
-                <div>
-                  <p className="text-sm font-medium">Your bug was resolved: BUG-003</p>
-                  <p className="text-sm text-muted-foreground">API returns 500 error when submitting form</p>
-                  <p className="text-xs text-muted-foreground mt-1">Yesterday</p>
+              ) : notifications.length > 0 ? (
+                <>
+                  {notifications.map((notification) => (
+                    <div key={notification.id}>
+                      <DropdownMenuItem
+                        onClick={() => handleNotificationClick(notification.id, notification.bug_id || undefined)}
+                        className={cn(
+                          "p-3 cursor-pointer flex flex-col",
+                          !notification.read && "bg-muted/50"
+                        )}
+                      >
+                        <div>
+                          <p className="text-sm font-medium">{notification.title}</p>
+                          <p className="text-sm text-muted-foreground">{notification.message}</p>
+                          <p className="text-xs text-muted-foreground mt-1">{formatTime(notification.created_at)}</p>
+                        </div>
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                    </div>
+                  ))}
+                </>
+              ) : (
+                <div className="p-4 text-center text-muted-foreground">
+                  No notifications yet
                 </div>
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem className="p-3 cursor-pointer">
-                <div>
-                  <p className="text-sm font-medium">Comment on BUG-005</p>
-                  <p className="text-sm text-muted-foreground">Alice: "I've found a workaround for this issue..."</p>
-                  <p className="text-xs text-muted-foreground mt-1">2 days ago</p>
-                </div>
-              </DropdownMenuItem>
+              )}
             </div>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem className="justify-center text-center p-2 cursor-pointer">
-              <span className="text-sm text-primary">View all notifications</span>
-            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
         

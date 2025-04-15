@@ -19,6 +19,12 @@ export const supabase = createClient<Database>(
     },
     global: {
       fetch: (...args: Parameters<typeof fetch>) => fetch(...args)
+    },
+    // Enable realtime subscriptions
+    realtime: {
+      params: {
+        eventsPerSecond: 10
+      }
     }
   }
 );
