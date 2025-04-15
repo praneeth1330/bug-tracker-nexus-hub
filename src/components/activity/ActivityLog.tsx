@@ -61,28 +61,14 @@ export function ActivityLog({
       case 'priority_change':
         return `Updated priority from "${activity_data.old_priority}" to "${activity_data.new_priority}"`;
       case 'assignee_change':
-        // Enhanced assignee change message with assignee information
         if (!activity_data.old_assignee_id && activity_data.new_assignee_id) {
-          if (activity_data.new_assignee_name) {
-            return `Assigned the bug to ${activity_data.new_assignee_name}`;
-          }
           return `Assigned the bug to a user`;
         } else if (activity_data.old_assignee_id && !activity_data.new_assignee_id) {
           return `Unassigned the bug`;
         } else {
-          if (activity_data.old_assignee_name && activity_data.new_assignee_name) {
-            return `Reassigned the bug from ${activity_data.old_assignee_name} to ${activity_data.new_assignee_name}`;
-          }
           return `Reassigned the bug`;
         }
       case 'comment_added':
-        // Enhanced comment added message with comment preview
-        if (activity_data.comment_content) {
-          // Truncate long comments for preview
-          const content = activity_data.comment_content;
-          const truncated = content.length > 60 ? `${content.substring(0, 60)}...` : content;
-          return `Added a comment: "${truncated}"`;
-        }
         return `Added a comment`;
       case 'bug_created':
         return `Created bug "${activity_data.title}"`;
