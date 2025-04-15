@@ -10,6 +10,7 @@ import { format } from 'date-fns';
 import { Tables } from '@/integrations/supabase/types';
 import { useUser } from '@/hooks/use-user';
 import { Loader2, UserPlus } from 'lucide-react';
+import { UserDetailsDialog } from '@/components/user/UserDetailsDialog';
 
 // Define a type for the user data
 type UserWithProfile = {
@@ -22,6 +23,8 @@ type UserWithProfile = {
 const UserManagement = () => {
   const [users, setUsers] = useState<UserWithProfile[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [detailsDialogOpen, setDetailsDialogOpen] = useState(false);
   const { profile } = useUser();
   
   useEffect(() => {
@@ -88,18 +91,28 @@ const UserManagement = () => {
         return;
       }
       
-      // Update local state
+      // Update local state with type safety
       setUsers(prevUsers => 
-        prevUsers.map(user => 
-          user.id === userId 
-            ? { 
-                ...user, 
-                profile: user.profile 
-                  ? { ...user.profile, role: newRole } 
-                  : { id: userId, role: newRole, name: 'Unknown' }
-              } 
-            : user
-        )
+        prevUsers.map(user => {
+          if (user.id === userId) {
+            // Create a properly typed updated user
+            const updatedUser: UserWithProfile = {
+              ...user,
+              profile: user.profile 
+                ? { ...user.profile, role: newRole }
+                : {
+                    id: userId,
+                    role: newRole,
+                    name: 'Unknown',
+                    created_at: null,
+                    updated_at: null,
+                    avatar: null
+                  }
+            };
+            return updatedUser;
+          }
+          return user;
+        })
       );
       
       toast.success('User role updated successfully');
@@ -108,22 +121,31 @@ const UserManagement = () => {
       toast.error('Failed to change user role');
     }
   };
+
+  const handleViewDetails = (userId: string) => {
+    setSelectedUserId(userId);
+    setDetailsDialogOpen(true);
+  };
   
   const columns = [
     {
       header: "Name",
       accessorKey: "profile.name",
-      cell: (row: UserWithProfile) => (
-        <div>
-          {row.profile?.name || 'Unknown'}
-          <div className="text-xs text-muted-foreground">{row.email}</div>
-        </div>
-      )
+      cell: (info: any) => {
+        const row = info.row.original as UserWithProfile;
+        return (
+          <div>
+            {row.profile?.name || 'Unknown'}
+            <div className="text-xs text-muted-foreground">{row.email}</div>
+          </div>
+        );
+      }
     },
     {
       header: "Role",
       accessorKey: "profile.role",
-      cell: (row: UserWithProfile) => {
+      cell: (info: any) => {
+        const row = info.row.original as UserWithProfile;
         const role = row.profile?.role || 'developer';
         
         // Don't allow changing own role or if not current user's profile
@@ -159,19 +181,31 @@ const UserManagement = () => {
     {
       header: "Joined",
       accessorKey: "created_at",
-      cell: (row: UserWithProfile) => (
-        <div className="text-sm">
-          {format(new Date(row.created_at), 'MMM d, yyyy')}
-        </div>
-      )
+      cell: (info: any) => {
+        const row = info.row.original as UserWithProfile;
+        return (
+          <div className="text-sm">
+            {format(new Date(row.created_at), 'MMM d, yyyy')}
+          </div>
+        );
+      }
     },
     {
       header: "Actions",
       accessorKey: "actions",
       enableSorting: false,
-      cell: () => (
-        <Button variant="ghost" size="sm" disabled>View Details</Button>
-      )
+      cell: (info: any) => {
+        const row = info.row.original as UserWithProfile;
+        return (
+          <Button 
+            variant="ghost" 
+            size="sm" 
+            onClick={() => handleViewDetails(row.id)}
+          >
+            View Details
+          </Button>
+        );
+      }
     }
   ];
 
@@ -202,6 +236,12 @@ const UserManagement = () => {
           )}
         </CardContent>
       </Card>
+      
+      <UserDetailsDialog
+        userId={selectedUserId || ''}
+        open={detailsDialogOpen}
+        onOpenChange={setDetailsDialogOpen}
+      />
     </div>
   );
 };
