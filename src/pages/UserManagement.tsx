@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/data-table";
@@ -111,14 +112,16 @@ const UserManagement = () => {
         })
       );
       
-      // Perform the actual update in Supabase - use .single() to get the updated record
-      const { data, error } = await supabase
+      // CRITICAL FIX: Use update with single() for direct update confirmation rather than select()
+      // This ensures we get back the updated record directly
+      const { data: updatedProfile, error } = await supabase
         .from('profiles')
         .update({ role: newRole })
         .eq('id', userId)
-        .select();
+        .select()
+        .single();
         
-      console.log("Update response:", { data, error });
+      console.log("Update response:", { updatedProfile, error });
         
       if (error) {
         console.error('Error updating role:', error);
@@ -139,10 +142,26 @@ const UserManagement = () => {
         return;
       }
       
-      if (data && data.length > 0) {
-        toast.success(`User role updated to ${newRole}`);
+      // If we successfully got an updated profile, confirm the update in the UI and show success toast
+      if (updatedProfile) {
+        console.log("Successfully updated profile:", updatedProfile);
+        
+        // Update the UI with the confirmed profile from the server
+        setUsers(prevUsers => 
+          prevUsers.map(user => {
+            if (user.id === userId) {
+              return { 
+                ...user, 
+                profile: updatedProfile
+              };
+            }
+            return user;
+          })
+        );
+        
+        toast.success(`User role successfully updated to ${newRole}`);
       } else {
-        console.warn('Role updated but no data returned');
+        console.warn('No updated profile returned from Supabase');
         toast.error('Update may not have been saved correctly');
       }
     } catch (err) {
