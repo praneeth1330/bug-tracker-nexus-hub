@@ -53,11 +53,12 @@ export function UserDetailsDialog({ userId, open, onOpenChange }: UserDetailsPro
     try {
       setLoading(true);
       
-      // Using the get_user_by_id function to fetch user details
-      const { data: userData, error: userError } = await supabase
-        .rpc('get_user_by_id', { user_id: id });
+      // Fetch user data using regular query instead of RPC function
+      const { data: userData, error: userError } = await supabase.auth
+        .admin
+        .getUserById(id);
       
-      if (userError || !userData || userData.length === 0) {
+      if (userError || !userData) {
         console.error('Error fetching user:', userError);
         return;
       }
@@ -88,7 +89,9 @@ export function UserDetailsDialog({ userId, open, onOpenChange }: UserDetailsPro
 
       // Set full user details
       setUser({
-        ...userData[0],
+        id: userData.user.id,
+        email: userData.user.email || '',
+        created_at: userData.user.created_at || '',
         profile: profileData,
         stats
       });

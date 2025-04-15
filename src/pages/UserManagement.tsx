@@ -11,6 +11,7 @@ import { Tables } from '@/integrations/supabase/types';
 import { useUser } from '@/hooks/use-user';
 import { Loader2, UserPlus } from 'lucide-react';
 import { UserDetailsDialog } from '@/components/user/UserDetailsDialog';
+import { Skeleton } from '@/components/ui/skeleton';
 
 // Define a type for the user data
 type UserWithProfile = {
@@ -131,13 +132,8 @@ const UserManagement = () => {
     {
       header: "Name",
       accessorKey: "profile.name",
-      cell: (row: any) => {
-        // Add null check before accessing row.original
-        if (!row || !row.row || !row.row.original) {
-          return <div>Loading...</div>;
-        }
-        
-        const userData = row.row.original as UserWithProfile;
+      cell: ({ row }: { row: { original: UserWithProfile } }) => {
+        const userData = row.original;
         return (
           <div>
             {userData.profile?.name || 'Unknown'}
@@ -149,16 +145,11 @@ const UserManagement = () => {
     {
       header: "Role",
       accessorKey: "profile.role",
-      cell: (row: any) => {
-        // Add null check before accessing row.original
-        if (!row || !row.row || !row.row.original) {
-          return <div>Loading...</div>;
-        }
-        
-        const userData = row.row.original as UserWithProfile;
+      cell: ({ row }: { row: { original: UserWithProfile } }) => {
+        const userData = row.original;
         const role = userData.profile?.role || 'developer';
         
-        // Don't allow changing own role or if not current user's profile
+        // Don't allow changing own role
         const isCurrentUser = profile?.id === userData.id;
         
         return (
@@ -191,13 +182,8 @@ const UserManagement = () => {
     {
       header: "Joined",
       accessorKey: "created_at",
-      cell: (row: any) => {
-        // Add null check before accessing row.original
-        if (!row || !row.row || !row.row.original) {
-          return <div>Loading...</div>;
-        }
-        
-        const userData = row.row.original as UserWithProfile;
+      cell: ({ row }: { row: { original: UserWithProfile } }) => {
+        const userData = row.original;
         return (
           <div className="text-sm">
             {format(new Date(userData.created_at), 'MMM d, yyyy')}
@@ -209,13 +195,8 @@ const UserManagement = () => {
       header: "Actions",
       accessorKey: "actions",
       enableSorting: false,
-      cell: (row: any) => {
-        // Add null check before accessing row.original
-        if (!row || !row.row || !row.row.original) {
-          return <div>Loading...</div>;
-        }
-        
-        const userData = row.row.original as UserWithProfile;
+      cell: ({ row }: { row: { original: UserWithProfile } }) => {
+        const userData = row.original;
         return (
           <Button 
             variant="ghost" 
@@ -228,6 +209,39 @@ const UserManagement = () => {
       }
     }
   ];
+
+  const renderTableContent = () => {
+    if (loading) {
+      return (
+        <div className="space-y-4">
+          {[...Array(5)].map((_, i) => (
+            <div key={i} className="flex items-center space-x-4">
+              <Skeleton className="h-12 w-12 rounded-full" />
+              <div className="space-y-2">
+                <Skeleton className="h-4 w-[250px]" />
+                <Skeleton className="h-4 w-[200px]" />
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+    
+    if (!users.length) {
+      return (
+        <div className="text-center py-8 text-muted-foreground">
+          No users found.
+        </div>
+      );
+    }
+    
+    return (
+      <DataTable 
+        data={users} 
+        columns={columns} 
+      />
+    );
+  };
 
   return (
     <div className="container mx-auto py-6 px-4">
@@ -244,16 +258,7 @@ const UserManagement = () => {
           <CardTitle>Users</CardTitle>
         </CardHeader>
         <CardContent>
-          {loading ? (
-            <div className="flex justify-center items-center py-8">
-              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-            </div>
-          ) : (
-            <DataTable 
-              data={users} 
-              columns={columns} 
-            />
-          )}
+          {renderTableContent()}
         </CardContent>
       </Card>
       
