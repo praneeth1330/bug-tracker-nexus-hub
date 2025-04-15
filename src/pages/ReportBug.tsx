@@ -4,9 +4,21 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
 
 const ReportBug = () => {
   const navigate = useNavigate();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  
+  const handleFormSubmit = () => {
+    setIsSubmitting(false);
+    navigate('/bugs');
+  };
+  
+  const handleFormStart = () => {
+    setIsSubmitting(true);
+  };
   
   return (
     <div className="container mx-auto py-6 px-4">
@@ -15,6 +27,7 @@ const ReportBug = () => {
           variant="ghost" 
           onClick={() => navigate("/bugs")}
           className="flex items-center gap-2 mb-2"
+          disabled={isSubmitting}
         >
           <ArrowLeft className="h-4 w-4" /> Back to bugs
         </Button>
@@ -29,7 +42,9 @@ const ReportBug = () => {
           <CardTitle>New Bug Report</CardTitle>
         </CardHeader>
         <CardContent>
-          <BugReportForm onSubmit={() => navigate('/bugs')} />
+          <BugReportForm 
+            onSubmit={handleFormSubmit} 
+          />
         </CardContent>
       </Card>
     </div>

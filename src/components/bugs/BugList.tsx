@@ -69,6 +69,13 @@ const BugList = ({
   // Delete bug mutation
   const deleteBugMutation = useMutation({
     mutationFn: async (bugId: string) => {
+      // First verify bug exists
+      const bugExists = await verifyBugExists(bugId);
+      if (!bugExists) {
+        throw new Error(`Bug ${bugId} not found`);
+      }
+      
+      // Then delete the bug
       const { data, error } = await supabase
         .from('bugs')
         .delete()

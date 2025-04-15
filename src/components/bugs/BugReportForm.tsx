@@ -236,6 +236,26 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
     form.setValue('recording', file);
   };
   
+  const verifyBugExists = async (bugId: string): Promise<boolean> => {
+    try {
+      const { data, error } = await supabase
+        .from('bugs')
+        .select('id')
+        .eq('id', bugId)
+        .maybeSingle();
+      
+      if (error) {
+        console.error("Error verifying bug existence:", error);
+        return false;
+      }
+      
+      return !!data;
+    } catch (error) {
+      console.error("Exception while verifying bug:", error);
+      return false;
+    }
+  };
+  
   const handleSubmit = async (values: BugFormValues) => {
     if (!currentUser) {
       toast({
@@ -285,7 +305,13 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
         throw new Error("Failed to create bug: No data returned");
       }
       
-      await new Promise(resolve => setTimeout(resolve, 500));
+      const bugExists = await verifyBugExists(bugId);
+      
+      if (!bugExists) {
+        throw new Error(`Bug ${bugId} was not properly created in the database. Cannot attach files.`);
+      }
+      
+      await new Promise(resolve => setTimeout(resolve, 1000));
       
       if (values.attachments && values.attachments.length > 0) {
         console.log(`Processing ${values.attachments.length} attachments`);
@@ -321,13 +347,9 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
               
             console.log("File uploaded successfully, saving attachment metadata");
             
-            const { data: checkBug } = await supabase
-              .from('bugs')
-              .select('id')
-              .eq('id', bugId)
-              .single();
-              
-            if (!checkBug) {
+            const bugStillExists = await verifyBugExists(bugId);
+            
+            if (!bugStillExists) {
               console.error("Bug not found when creating attachment:", bugId);
               toast({
                 variant: "destructive",
