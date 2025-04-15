@@ -42,9 +42,7 @@ const ReportBug = () => {
           <CardTitle>New Bug Report</CardTitle>
         </CardHeader>
         <CardContent>
-          <BugReportForm 
-            onSubmit={handleFormSubmit} 
-          />
+          <BugReportForm onSubmit={handleFormSubmit} />
         </CardContent>
       </Card>
     </div>

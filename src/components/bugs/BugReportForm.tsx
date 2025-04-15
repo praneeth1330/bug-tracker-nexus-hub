@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
@@ -11,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { toast } from "sonner";
 import { currentUser } from "@/types";
+import { FileInput } from "./FileInput";
 
 // Zod schema for bug report validation
 const bugReportSchema = z.object({
@@ -30,6 +32,7 @@ const bugReportSchema = z.object({
 export const BugReportForm = ({ onSubmit }: { onSubmit?: () => void }) => {
   const navigate = useNavigate();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [files, setFiles] = useState<FileList | null>(null);
 
   // Initialize form with react-hook-form and zod resolver
   const form = useForm<z.infer<typeof bugReportSchema>>({
@@ -69,6 +72,46 @@ export const BugReportForm = ({ onSubmit }: { onSubmit?: () => void }) => {
 
       if (error) {
         throw error;
+      }
+
+      // Upload files if any
+      if (files && files.length > 0 && insertedBug && insertedBug.length > 0) {
+        const bugId = insertedBug[0].id;
+        
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          const fileExt = file.name.split('.').pop();
+          const fileName = `${Date.now()}-${i}.${fileExt}`;
+          const filePath = `${bugId}/${fileName}`;
+          
+          // Upload file to storage
+          const { error: uploadError } = await supabase
+            .storage
+            .from('bug_attachments')
+            .upload(filePath, file);
+            
+          if (uploadError) {
+            console.error('Error uploading file:', uploadError);
+            continue;
+          }
+          
+          // Get the public URL
+          const { data: urlData } = supabase
+            .storage
+            .from('bug_attachments')
+            .getPublicUrl(filePath);
+            
+          // Save attachment record
+          await supabase
+            .from('attachments')
+            .insert({
+              bug_id: bugId,
+              name: file.name,
+              url: urlData.publicUrl,
+              type: file.type,
+              size: file.size
+            });
+        }
       }
 
       toast.success("Bug reported successfully!");
@@ -268,6 +311,12 @@ export const BugReportForm = ({ onSubmit }: { onSubmit?: () => void }) => {
             </FormItem>
           )}
         />
+        
+        <div className="space-y-2">
+          <FormLabel>Attachments</FormLabel>
+          <FileInput onChange={setFiles} />
+        </div>
+        
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? "Submitting..." : "Report Bug"}
         </Button>
