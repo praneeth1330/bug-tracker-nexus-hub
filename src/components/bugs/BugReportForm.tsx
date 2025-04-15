@@ -1,7 +1,8 @@
+
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
-import { Bug, Upload, Video } from "lucide-react";
+import { Bug, Upload, Video, ArrowUp, X, Check } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -101,6 +102,7 @@ const BugReportForm = () => {
         throw new Error("User not authenticated");
       }
       
+      // Insert the bug without specifying the id field - Supabase will generate it
       const { data, error } = await supabase
         .from("bugs")
         .insert({
@@ -484,19 +486,7 @@ const BugReportForm = () => {
                     type="file"
                     multiple
                     className="hidden"
-                    onChange={(e) => {
-                      if (e.target.files) {
-                        const newFiles = Array.from(e.target.files);
-                        setAttachments(prev => [...prev, ...newFiles]);
-                        
-                        newFiles.forEach(file => {
-                          if (file.type.startsWith('image/')) {
-                            const url = URL.createObjectURL(file);
-                            setPreviewImages(prev => [...prev, {file, url}]);
-                          }
-                        });
-                      }
-                    }}
+                    onChange={handleFileChange}
                   />
                   <span className="text-sm text-muted-foreground">
                     Upload screenshots, videos, or logs.
@@ -581,6 +571,7 @@ const BugReportForm = () => {
               <ImageAnnotator 
                 imageUrl={selectedImage.url}
                 onSave={saveAnnotatedImage}
+                onCancel={() => setSelectedImage(null)}
               />
             </CardContent>
           </Card>
