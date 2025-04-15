@@ -752,7 +752,23 @@ const BugView = () => {
   };
 
   const handleStatusChange = (status: BugStatus) => {
-    updateBugStatusMutation.mutate(status);
+    if (currentUser) {
+      const role = currentUser.role;
+      
+      if (role === 'developer' && (status === 'closed' || status === 'reopened')) {
+        toast.error('Developers cannot close or reopen bugs');
+        return;
+      }
+      
+      if (role === 'qa' && status === 'reopened') {
+        toast.error('QA cannot reopen bugs');
+        return;
+      }
+      
+      if (role === 'admin' || role === 'lead') {
+        updateBugStatusMutation.mutate(status);
+      }
+    }
   };
 
   const handlePriorityChange = (priority: BugPriority) => {
@@ -1297,12 +1313,16 @@ const BugView = () => {
                   <DropdownMenuItem onClick={() => handleStatusChange('resolved')}>
                     Resolved
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => handleStatusChange('closed')}>
-                    Closed
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => handleStatusChange('reopened')}>
-                    Reopened
-                  </DropdownMenuItem>
+                  {currentUser && (currentUser.role === 'qa' || currentUser.role === 'admin' || currentUser.role === 'lead') && (
+                    <DropdownMenuItem onClick={() => handleStatusChange('closed')}>
+                      Closed
+                    </DropdownMenuItem>
+                  )}
+                  {currentUser && (currentUser.role === 'admin' || currentUser.role === 'lead') && (
+                    <DropdownMenuItem onClick={() => handleStatusChange('reopened')}>
+                      Reopened
+                    </DropdownMenuItem>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
               

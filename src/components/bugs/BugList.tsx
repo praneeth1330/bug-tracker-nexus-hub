@@ -299,7 +299,9 @@ const BugList = ({
                         {isDeveloper ? "Assign to me" : "Assign"}
                       </DropdownMenuItem>
                     )}
-                    <DropdownMenuItem onClick={() => toast("Status change not implemented in this view")}>Change Status</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => toast("Status change not implemented in this view")}>
+                      Change Status
+                    </DropdownMenuItem>
                   </>
                 )}
                 {(currentUser.role === "admin" ||
