@@ -54,10 +54,11 @@ const formSchema = z.object({
   actualResult: z.string().optional(),
 });
 
+// Updated projects with UUID format
 const projectOptions = [
-  { id: "1", name: "Amorphic" },
-  { id: "2", name: "IDP" },
-  { id: "3", name: "BI" }
+  { id: "00000000-0000-0000-0000-000000000001", name: "Amorphic" },
+  { id: "00000000-0000-0000-0000-000000000002", name: "IDP" },
+  { id: "00000000-0000-0000-0000-000000000003", name: "BI" }
 ];
 
 const environmentOptions = [
@@ -102,7 +103,7 @@ const BugReportForm = () => {
         throw new Error("User not authenticated");
       }
       
-      // Don't provide an ID - let Supabase generate it
+      // Insert the bug without providing an ID - Supabase will generate it
       const { data, error } = await supabase
         .from("bugs")
         .insert({
