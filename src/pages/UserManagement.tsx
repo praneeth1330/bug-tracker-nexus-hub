@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/data-table";
@@ -93,11 +94,16 @@ const UserManagement = () => {
         })
       );
 
-      // Perform the Supabase update
-      const { error } = await supabase
+      console.log(`Updating user ${userId} role to ${newRole}`);
+      
+      // Perform the Supabase update with additional logging
+      const { data, error } = await supabase
         .from('profiles')
         .update({ role: newRole })
-        .eq('id', userId);
+        .eq('id', userId)
+        .select();
+      
+      console.log("Update response:", { data, error });
         
       if (error) {
         console.error('Error updating role:', error);
@@ -124,7 +130,23 @@ const UserManagement = () => {
         return;
       }
       
-      toast.success(`User role updated to ${newRole}`);
+      if (data && data.length > 0) {
+        // Confirm the update with the actual server data
+        setUsers(prevUsers => 
+          prevUsers.map(user => {
+            if (user.id === userId) {
+              return { 
+                ...user, 
+                profile: data[0]
+              };
+            }
+            return user;
+          })
+        );
+        toast.success(`User role updated to ${newRole}`);
+      } else {
+        toast.error('Role updated but no data returned');
+      }
     } catch (err) {
       console.error('Error changing role:', err);
       toast.error('Failed to change user role');

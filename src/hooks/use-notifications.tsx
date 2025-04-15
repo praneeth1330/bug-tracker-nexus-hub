@@ -1,183 +1,168 @@
 
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
-import { useToast } from '@/hooks/use-toast';
-import { format, formatDistanceToNow } from 'date-fns';
-import { useSettings } from '@/context/SettingsContext';
+import { useUser } from '@/hooks/use-user';
+import { Tables } from '@/integrations/supabase/types';
 
-export type Notification = {
-  id: string;
-  user_id: string;
-  type: 'bug_assigned' | 'bug_updated' | 'bug_comment' | 'bug_resolved' | 'system';
-  title: string;
-  message: string;
-  read: boolean;
-  bug_id: string | null;
-  created_at: string;
-  data: any;
+// Define a type for notifications
+export type NotificationType = 'bug_assigned' | 'bug_resolved' | 'bug_updated' | 'bug_comment' | 'system';
+
+export interface Notification extends Omit<Tables<'notifications'>, 'type'> {
+  type: NotificationType;
 }
 
 export const useNotifications = () => {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
-  const { toast } = useToast();
-  const { settings } = useSettings();
-
-  // Filter notifications based on user settings
-  const shouldShowNotification = (type: string) => {
-    if (!settings) return true;
-    
-    switch (type) {
-      case 'bug_assigned':
-        return settings.bug_assigned;
-      case 'bug_updated':
-        return settings.bug_updated;
-      case 'bug_comment':
-        return settings.bug_comments;
-      case 'bug_resolved':
-        return settings.bug_resolved;
-      default:
-        return true;
-    }
-  };
-
-  // Fetch notifications
-  const fetchNotifications = async () => {
-    try {
-      setLoading(true);
-      const { data: { user } } = await supabase.auth.getUser();
-      
-      if (!user) return;
-      
-      const { data, error } = await supabase
-        .from('notifications')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false })
-        .limit(20);
-      
-      if (error) throw error;
-      
-      // Filter based on settings
-      const filteredNotifications = data.filter(notification => 
-        shouldShowNotification(notification.type)
-      );
-      
-      setNotifications(filteredNotifications);
-      setUnreadCount(filteredNotifications.filter(n => !n.read).length);
-    } catch (error) {
-      console.error('Error fetching notifications:', error);
-      toast({
-        variant: "destructive",
-        title: "Failed to load notifications",
-        description: "Please try again later"
-      });
-    } finally {
+  const { user } = useUser();
+  
+  // Fetch notifications when user is available
+  useEffect(() => {
+    if (!user) {
+      setNotifications([]);
+      setUnreadCount(0);
       setLoading(false);
+      return;
     }
-  };
-
+    
+    const fetchNotifications = async () => {
+      try {
+        setLoading(true);
+        
+        const { data, error } = await supabase
+          .from('notifications')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('created_at', { ascending: false });
+          
+        if (error) {
+          console.error('Error fetching notifications:', error);
+          return;
+        }
+        
+        // Type cast to ensure notification types match our defined types
+        const typedNotifications = data.map(notification => ({
+          ...notification,
+          type: notification.type as NotificationType
+        }));
+        
+        setNotifications(typedNotifications);
+        setUnreadCount(typedNotifications.filter(n => !n.read).length);
+      } catch (err) {
+        console.error('Error in notifications hook:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    
+    fetchNotifications();
+    
+    // Set up realtime subscription
+    const channel = supabase
+      .channel('public:notifications')
+      .on('postgres_changes', { 
+        event: '*', 
+        schema: 'public',
+        table: 'notifications',
+        filter: `user_id=eq.${user.id}`
+      }, (payload) => {
+        console.log('Notification update:', payload);
+        
+        if (payload.eventType === 'INSERT') {
+          const newNotification = {
+            ...payload.new,
+            type: payload.new.type as NotificationType
+          };
+          
+          setNotifications(current => [newNotification, ...current]);
+          setUnreadCount(count => count + 1);
+        } else if (payload.eventType === 'UPDATE') {
+          setNotifications(current => 
+            current.map(notification => 
+              notification.id === payload.new.id 
+                ? {...notification, ...payload.new, type: payload.new.type as NotificationType}
+                : notification
+            )
+          );
+          
+          // Recalculate unread count
+          setUnreadCount(count => 
+            payload.old.read === false && payload.new.read === true
+              ? count - 1
+              : count
+          );
+        } else if (payload.eventType === 'DELETE') {
+          setNotifications(current => 
+            current.filter(notification => notification.id !== payload.old.id)
+          );
+          
+          // Update unread count if needed
+          if (!payload.old.read) {
+            setUnreadCount(count => Math.max(0, count - 1));
+          }
+        }
+      })
+      .subscribe();
+      
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user]);
+  
   // Mark notification as read
-  const markAsRead = async (id: string) => {
+  const markAsRead = async (notificationId: string) => {
     try {
       const { error } = await supabase
         .from('notifications')
         .update({ read: true })
-        .eq('id', id);
+        .eq('id', notificationId);
+        
+      if (error) {
+        console.error('Error marking notification as read:', error);
+        return false;
+      }
       
-      if (error) throw error;
-      
-      setNotifications(prev => 
-        prev.map(n => n.id === id ? { ...n, read: true } : n)
-      );
-      
-      setUnreadCount(prev => Math.max(0, prev - 1));
-    } catch (error) {
-      console.error('Error marking notification as read:', error);
+      return true;
+    } catch (err) {
+      console.error('Error in markAsRead:', err);
+      return false;
     }
   };
-
-  // Mark all as read
+  
+  // Mark all notifications as read
   const markAllAsRead = async () => {
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!user) return false;
       
       const { error } = await supabase
         .from('notifications')
         .update({ read: true })
         .eq('user_id', user.id)
         .eq('read', false);
+        
+      if (error) {
+        console.error('Error marking all notifications as read:', error);
+        return false;
+      }
       
-      if (error) throw error;
-      
-      setNotifications(prev => 
-        prev.map(n => ({ ...n, read: true }))
+      setNotifications(current => 
+        current.map(notification => ({ ...notification, read: true }))
       );
-      
       setUnreadCount(0);
       
-      toast({
-        title: "All notifications marked as read",
-      });
-    } catch (error) {
-      console.error('Error marking all notifications as read:', error);
+      return true;
+    } catch (err) {
+      console.error('Error in markAllAsRead:', err);
+      return false;
     }
   };
-
-  // Format relative time
-  const formatTime = (timestamp: string) => {
-    try {
-      const date = new Date(timestamp);
-      return formatDistanceToNow(date, { addSuffix: true });
-    } catch (error) {
-      return 'Unknown time';
-    }
-  };
-
-  // Set up real-time subscription
-  useEffect(() => {
-    fetchNotifications();
-    
-    // Subscribe to notifications
-    const channel = supabase
-      .channel('notifications-changes')
-      .on('postgres_changes', 
-        { event: 'INSERT', schema: 'public', table: 'notifications' },
-        (payload) => {
-          const newNotification = payload.new as Notification;
-          
-          // Check if this notification is for the current user
-          if (shouldShowNotification(newNotification.type)) {
-            setNotifications(prev => [newNotification, ...prev]);
-            setUnreadCount(prev => prev + 1);
-            
-            // Show toast notification if enabled
-            if (settings.push_notifications) {
-              toast({
-                title: newNotification.title,
-                description: newNotification.message,
-                duration: 5000,
-              });
-            }
-          }
-        }
-      )
-      .subscribe();
-    
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [settings]); // Re-subscribe when settings change
-
+  
   return {
     notifications,
-    loading,
     unreadCount,
+    loading,
     markAsRead,
-    markAllAsRead,
-    formatTime,
-    fetchNotifications
+    markAllAsRead
   };
 };
