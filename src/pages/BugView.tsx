@@ -42,8 +42,8 @@ import {
   FileImage,
   FileAudio,
   FileVideo,
-  FilePdf,
-  FileArchive,
+  FileType,
+  Archive,
   FileCode,
   Activity
 } from 'lucide-react';
@@ -804,9 +804,9 @@ const BugView = () => {
     if (type.startsWith('image/')) return <FileImage className="h-10 w-10 text-blue-500" />;
     if (type.startsWith('video/')) return <FileVideo className="h-10 w-10 text-purple-500" />;
     if (type.startsWith('audio/')) return <FileAudio className="h-10 w-10 text-green-500" />;
-    if (type.includes('pdf')) return <FilePdf className="h-10 w-10 text-red-500" />;
+    if (type.includes('pdf')) return <FileType className="h-10 w-10 text-red-500" />;
     if (type.includes('zip') || type.includes('rar') || type.includes('tar') || type.includes('gzip')) 
-      return <FileArchive className="h-10 w-10 text-yellow-500" />;
+      return <Archive className="h-10 w-10 text-yellow-500" />;
     if (type.includes('javascript') || type.includes('typescript') || type.includes('html') || type.includes('css'))
       return <FileCode className="h-10 w-10 text-gray-500" />;
     if (type.startsWith('text/')) return <FileText className="h-10 w-10 text-muted-foreground" />;
