@@ -31,7 +31,7 @@ import {
 import { toast } from "sonner";
 import { supabase } from '@/integrations/supabase/client';
 import { useQuery } from '@tanstack/react-query';
-import { Alert as AlertIcon } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 const FormSchema = z.object({
@@ -52,10 +52,10 @@ const FormSchema = z.object({
 });
 
 interface BugReportFormProps {
-  onSubmit: () => void;
+  onSubmit?: () => void;
 }
 
-const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit }) => {
+const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit = () => {} }) => {
   const [status, setStatus] = useState<'idle' | 'error' | 'success' | 'loading'>('idle');
   const navigate = useNavigate();
 
@@ -96,9 +96,17 @@ const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit }) => {
       const { error } = await supabase
         .from('bugs')
         .insert({
-          ...values,
-          id: crypto.randomUUID(),
-          reporter_id: "b5a2994c-0842-4539-b11a-9aa9449379c5", // TODO: Get the current user ID
+          title: values.title,
+          description: values.description,
+          priority: values.priority,
+          status: values.status,
+          project_id: values.projectId,
+          module_id: values.moduleId || null,
+          environment: values.environment || null,
+          steps_to_reproduce: values.stepsToReproduce || null,
+          expected_result: values.expectedResult || null,
+          actual_result: values.actualResult || null,
+          reporter_id: "b5a2994c-0842-4539-b11a-9aa9449379c5",
         });
 
       if (error) {
@@ -126,7 +134,7 @@ const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit }) => {
   if (status === 'loading') {
     return (
       <Alert>
-        <AlertIcon className="h-4 w-4" />
+        <AlertCircle className="h-4 w-4" />
         <AlertTitle>Submitting</AlertTitle>
         <AlertDescription>Please wait while we process your bug report.</AlertDescription>
       </Alert>
@@ -136,7 +144,7 @@ const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit }) => {
   if (status === 'error') {
     return (
       <Alert variant="destructive">
-        <AlertIcon className="h-4 w-4" />
+        <AlertCircle className="h-4 w-4" />
         <AlertTitle>Error</AlertTitle>
         <AlertDescription>
           There was a problem submitting your bug report. Please try again.
@@ -148,7 +156,7 @@ const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit }) => {
   if (status === 'success') {
     return (
       <Alert>
-        <AlertIcon className="h-4 w-4" />
+        <AlertCircle className="h-4 w-4" />
         <AlertTitle>Success</AlertTitle>
         <AlertDescription>
           Your bug report has been submitted successfully.

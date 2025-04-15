@@ -1,7 +1,6 @@
-
 import { useState } from "react";
 import BugList from "@/components/bugs/BugList";
-import { Bug, BugStatus, BugPriority } from "@/types";
+import { Bug, BugStatus, BugPriority, UserRole } from "@/types";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
@@ -46,7 +45,7 @@ const fetchBugs = async (): Promise<Bug[]> => {
     
     const projectsMap = new Map(projectsData.map(project => [project.id, project]));
 
-    // Map the data to our Bug type
+    // Map the data to our Bug type with proper type casting
     const bugs: Bug[] = bugsData.map(bug => ({
       id: bug.id,
       title: bug.title,
@@ -76,16 +75,16 @@ const fetchBugs = async (): Promise<Bug[]> => {
         id: bug.reporter_id,
         name: profilesMap.get(bug.reporter_id)?.name || "Unknown User",
         email: "", // Not provided in profiles table
-        role: profilesMap.get(bug.reporter_id)?.role || "developer",
-        avatar: profilesMap.get(bug.reporter_id)?.avatar || undefined
-      } : { id: bug.reporter_id || "", name: "Unknown User", email: "", role: "developer" },
+        role: (profilesMap.get(bug.reporter_id)?.role || "developer") as UserRole,
+        avatar: profilesMap.get(bug.reporter_id)?.avatar
+      } : { id: bug.reporter_id || "", name: "Unknown User", email: "", role: "developer" as UserRole },
       assigneeId: bug.assignee_id || "",
       assignee: bug.assignee_id && profilesMap.get(bug.assignee_id) ? {
         id: bug.assignee_id,
         name: profilesMap.get(bug.assignee_id)?.name || "Unknown User",
         email: "", // Not provided in profiles table
-        role: profilesMap.get(bug.assignee_id)?.role || "developer",
-        avatar: profilesMap.get(bug.assignee_id)?.avatar || undefined
+        role: (profilesMap.get(bug.assignee_id)?.role || "developer") as UserRole,
+        avatar: profilesMap.get(bug.assignee_id)?.avatar
       } : undefined,
       teamId: bug.team_id || "",
       createdAt: bug.created_at || new Date().toISOString(),

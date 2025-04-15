@@ -26,7 +26,7 @@ const ReportBug = () => {
       
       <Card>
         <CardContent className="pt-6">
-          <BugReportForm />
+          <BugReportForm onSubmit={() => navigate('/bugs')} />
         </CardContent>
       </Card>
     </div>
