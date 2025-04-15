@@ -1,7 +1,7 @@
 
 import { useState } from "react";
 import BugList from "@/components/bugs/BugList";
-import { Bug, BugStatus } from "@/types";
+import { Bug, BugStatus, BugPriority } from "@/types";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
@@ -52,7 +52,7 @@ const fetchBugs = async (): Promise<Bug[]> => {
       title: bug.title,
       description: bug.description,
       status: bug.status as BugStatus,
-      priority: bug.priority,
+      priority: bug.priority as BugPriority,
       projectId: bug.project_id || "",
       project: bug.project_id ? projectsMap.get(bug.project_id) || { 
         id: bug.project_id, 

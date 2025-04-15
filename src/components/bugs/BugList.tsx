@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Bug as BugType, currentUser } from "@/types";
@@ -11,7 +12,7 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Plus, ExternalLink, MoreHorizontal } from "lucide-react";
+import { Plus, ExternalLink, MoreHorizontal, Trash2 } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,6 +20,19 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 interface BugListProps {
   bugs: BugType[];
@@ -45,9 +59,31 @@ const BugList = ({
   limitRows,
 }: BugListProps) => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [displayBugs, setDisplayBugs] = useState(
     limitRows ? bugs.slice(0, limitRows) : bugs
   );
+  const [bugToDelete, setBugToDelete] = useState<BugType | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+
+  // Delete bug mutation
+  const deleteBugMutation = useMutation({
+    mutationFn: async (bugId: string) => {
+      const { error } = await supabase
+        .from('bugs')
+        .delete()
+        .eq('id', bugId);
+        
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success('Bug deleted successfully');
+      queryClient.invalidateQueries({ queryKey: ['bugs'] });
+    },
+    onError: (error) => {
+      toast.error(`Failed to delete bug: ${(error as Error).message}`);
+    }
+  });
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -80,6 +116,19 @@ const BugList = ({
         return "bg-priority-critical text-white";
       default:
         return "bg-gray-500 text-white";
+    }
+  };
+
+  const handleDeleteBug = (bug: BugType) => {
+    setBugToDelete(bug);
+    setDeleteDialogOpen(true);
+  };
+
+  const confirmDelete = () => {
+    if (bugToDelete) {
+      deleteBugMutation.mutate(bugToDelete.id);
+      setDeleteDialogOpen(false);
+      setBugToDelete(null);
     }
   };
 
@@ -157,17 +206,21 @@ const BugList = ({
                   <DropdownMenuItem>Edit</DropdownMenuItem>
                   <DropdownMenuSeparator />
                   {!row.assigneeId && (
-                    <DropdownMenuItem>Assign to me</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => toast("Assign functionality not implemented yet")}>Assign to me</DropdownMenuItem>
                   )}
-                  <DropdownMenuItem>Change Status</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => toast("Status change not implemented in this view")}>Change Status</DropdownMenuItem>
                 </>
               )}
               {(currentUser.role === "admin" ||
+                currentUser.role === "lead" ||
                 currentUser.id === row.reporterId) && (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem className="text-destructive">
-                    Delete
+                  <DropdownMenuItem 
+                    className="text-destructive flex items-center"
+                    onClick={() => handleDeleteBug(row)}
+                  >
+                    <Trash2 className="h-4 w-4 mr-1" /> Delete
                   </DropdownMenuItem>
                 </>
               )}
@@ -222,6 +275,24 @@ const BugList = ({
           </>
         )}
       </CardContent>
+
+      {/* Delete confirmation dialog */}
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete the bug {bugToDelete?.id}. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDelete} className="bg-destructive text-destructive-foreground">
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 };

@@ -8,18 +8,59 @@ import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Separator } from '@/components/ui/separator';
-import { ChevronLeft, MessageSquare, PaperclipIcon, Send } from 'lucide-react';
-import { useToast } from '@/hooks/use-toast';
-import { mockBugs } from '@/types';
+import { 
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { 
+  ChevronLeft, 
+  MessageSquare, 
+  PaperclipIcon, 
+  Send,
+  Trash2, 
+  UserPlus
+} from 'lucide-react';
+import { toast } from "sonner";
+import { Bug, BugStatus } from '@/types';
 import { cn } from '@/lib/utils';
+import { supabase } from '@/integrations/supabase/client';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { currentUser } from '@/types';
+
+interface BugComment {
+  id: string;
+  bug_id: string;
+  user_id: string;
+  content: string;
+  created_at: string;
+  updated_at: string;
+  user?: {
+    id: string;
+    name: string;
+    avatar?: string;
+    role: string;
+  };
+}
 
 const BugView = () => {
   const { bugId } = useParams();
   const navigate = useNavigate();
-  const { toast } = useToast();
-  const [bug, setBug] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
   const [comment, setComment] = useState('');
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const queryClient = useQueryClient();
 
   // Status colors
   const statusColors = {
@@ -27,6 +68,8 @@ const BugView = () => {
     'in-progress': 'bg-blue-100 text-blue-800 border-blue-200',
     'resolved': 'bg-green-100 text-green-800 border-green-200',
     'closed': 'bg-gray-100 text-gray-800 border-gray-200',
+    'in-review': 'bg-purple-100 text-purple-800 border-purple-200',
+    'reopened': 'bg-orange-100 text-orange-800 border-orange-200',
   };
 
   // Priority colors
@@ -34,32 +77,240 @@ const BugView = () => {
     'low': 'bg-green-100 text-green-800 border-green-200',
     'medium': 'bg-orange-100 text-orange-800 border-orange-200',
     'high': 'bg-red-100 text-red-800 border-red-200',
+    'critical': 'bg-red-800 text-white border-red-900',
   };
 
-  useEffect(() => {
-    // Simulate loading data
-    setLoading(true);
-    
-    setTimeout(() => {
-      const foundBug = mockBugs.find((b) => b.id === bugId);
+  const fetchBug = async () => {
+    try {
+      // First, fetch the bug data
+      const { data: bug, error: bugError } = await supabase
+        .from('bugs')
+        .select('*')
+        .eq('id', bugId)
+        .single();
+
+      if (bugError) throw bugError;
       
-      if (foundBug) {
-        setBug(foundBug);
-      } else {
-        toast({
-          variant: "destructive",
-          title: "Bug not found",
-          description: "The bug you are looking for could not be found",
-        });
-        navigate('/bugs');
+      // Fetch reporter and assignee data
+      const userIds = [bug.reporter_id];
+      if (bug.assignee_id) {
+        userIds.push(bug.assignee_id);
       }
       
-      setLoading(false);
-    }, 500);
-  }, [bugId, navigate, toast]);
+      const { data: profiles, error: profilesError } = await supabase
+        .from('profiles')
+        .select('*')
+        .in('id', userIds);
+      
+      if (profilesError) throw profilesError;
+      
+      // Fetch project data
+      let project = null;
+      if (bug.project_id) {
+        const { data: projectData, error: projectError } = await supabase
+          .from('projects')
+          .select('*')
+          .eq('id', bug.project_id)
+          .single();
+        
+        if (!projectError) {
+          project = projectData;
+        }
+      }
+      
+      const reporter = profiles.find(p => p.id === bug.reporter_id) || { 
+        id: bug.reporter_id, name: "Unknown User", role: "developer" 
+      };
+      
+      const assignee = bug.assignee_id 
+        ? profiles.find(p => p.id === bug.assignee_id) 
+        : null;
+      
+      return {
+        ...bug,
+        reporter,
+        assignee,
+        project
+      };
+    } catch (error) {
+      console.error("Error fetching bug:", error);
+      throw error;
+    }
+  };
+
+  const fetchComments = async () => {
+    try {
+      // Fetch comments for this bug
+      const { data: comments, error: commentsError } = await supabase
+        .from('bug_comments')
+        .select('*')
+        .eq('bug_id', bugId)
+        .order('created_at', { ascending: true });
+      
+      if (commentsError) throw commentsError;
+      
+      // If we have comments, fetch the users who wrote them
+      if (comments && comments.length > 0) {
+        const userIds = [...new Set(comments.map(c => c.user_id))];
+        
+        const { data: users, error: usersError } = await supabase
+          .from('profiles')
+          .select('*')
+          .in('id', userIds);
+        
+        if (usersError) throw usersError;
+        
+        // Map users to comments
+        const commentsWithUsers = comments.map(comment => {
+          const user = users.find(u => u.id === comment.user_id);
+          return {
+            ...comment,
+            user: user ? {
+              id: user.id,
+              name: user.name,
+              avatar: user.avatar,
+              role: user.role
+            } : undefined
+          };
+        });
+        
+        return commentsWithUsers;
+      }
+      
+      return comments || [];
+    } catch (error) {
+      console.error("Error fetching comments:", error);
+      throw error;
+    }
+  };
+
+  // Fetch bug data
+  const { 
+    data: bug, 
+    isLoading: bugLoading, 
+    error: bugError 
+  } = useQuery({
+    queryKey: ['bug', bugId],
+    queryFn: fetchBug
+  });
+
+  // Fetch comments
+  const { 
+    data: comments, 
+    isLoading: commentsLoading 
+  } = useQuery({
+    queryKey: ['bug-comments', bugId],
+    queryFn: fetchComments
+  });
+
+  // Add comment mutation
+  const addCommentMutation = useMutation({
+    mutationFn: async (commentContent: string) => {
+      const { data, error } = await supabase
+        .from('bug_comments')
+        .insert({
+          bug_id: bugId as string,
+          user_id: currentUser.id,
+          content: commentContent
+        })
+        .select();
+        
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['bug-comments', bugId] });
+      setComment('');
+      toast.success('Comment added successfully');
+    },
+    onError: (error) => {
+      toast.error(`Failed to add comment: ${(error as Error).message}`);
+    }
+  });
+
+  // Update bug status mutation
+  const updateBugStatusMutation = useMutation({
+    mutationFn: async (status: BugStatus) => {
+      const { data, error } = await supabase
+        .from('bugs')
+        .update({ status, updated_at: new Date().toISOString() })
+        .eq('id', bugId as string)
+        .select();
+        
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['bug', bugId] });
+      toast.success('Bug status updated');
+    },
+    onError: (error) => {
+      toast.error(`Failed to update status: ${(error as Error).message}`);
+    }
+  });
+
+  // Assign to me mutation
+  const assignToMeMutation = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase
+        .from('bugs')
+        .update({ 
+          assignee_id: currentUser.id,
+          updated_at: new Date().toISOString() 
+        })
+        .eq('id', bugId as string)
+        .select();
+        
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['bug', bugId] });
+      toast.success('Bug assigned to you');
+    },
+    onError: (error) => {
+      toast.error(`Failed to assign bug: ${(error as Error).message}`);
+    }
+  });
+
+  // Delete bug mutation
+  const deleteBugMutation = useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase
+        .from('bugs')
+        .delete()
+        .eq('id', bugId as string);
+        
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success('Bug deleted successfully');
+      navigate('/bugs');
+    },
+    onError: (error) => {
+      toast.error(`Failed to delete bug: ${(error as Error).message}`);
+    }
+  });
 
   const handleBack = () => {
     navigate('/bugs');
+  };
+
+  const handleAssignToMe = () => {
+    assignToMeMutation.mutate();
+  };
+
+  const handleStatusChange = (status: BugStatus) => {
+    updateBugStatusMutation.mutate(status);
+  };
+
+  const handleDelete = () => {
+    setDeleteDialogOpen(true);
+  };
+
+  const confirmDelete = () => {
+    deleteBugMutation.mutate();
+    setDeleteDialogOpen(false);
   };
 
   const handleSubmitComment = (e: React.FormEvent) => {
@@ -67,19 +318,58 @@ const BugView = () => {
     
     if (!comment.trim()) return;
     
-    toast({
-      title: "Comment submitted",
-      description: "Your comment has been submitted successfully",
-    });
-    
-    setComment('');
+    addCommentMutation.mutate(comment);
   };
 
-  if (loading) {
+  // Format date for display
+  const formatDate = (dateString: string) => {
+    const date = new Date(dateString);
+    return new Intl.DateTimeFormat("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric"
+    }).format(date);
+  };
+
+  if (bugLoading) {
     return (
-      <div className="flex justify-center items-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
+      <div className="space-y-6">
+        <div className="flex items-center gap-2">
+          <Skeleton className="h-10 w-24" />
+          <Skeleton className="h-10 w-1/2" />
+        </div>
+        <div className="flex flex-col lg:flex-row gap-6">
+          <div className="flex-1 space-y-6">
+            <Skeleton className="h-64 w-full" />
+            <Skeleton className="h-48 w-full" />
+          </div>
+          <div className="w-full lg:w-80 space-y-6">
+            <Skeleton className="h-40 w-full" />
+            <Skeleton className="h-32 w-full" />
+          </div>
+        </div>
       </div>
+    );
+  }
+
+  if (bugError) {
+    toast.error(`Error loading bug: ${(bugError as Error).message}`);
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Bug not found</CardTitle>
+          <CardDescription>
+            The bug you're looking for doesn't exist or has been removed
+          </CardDescription>
+        </CardHeader>
+        <CardFooter>
+          <Button variant="outline" onClick={handleBack}>
+            <ChevronLeft className="mr-2 h-4 w-4" /> Back to Bugs
+          </Button>
+        </CardFooter>
+      </Card>
     );
   }
 
@@ -101,6 +391,10 @@ const BugView = () => {
     );
   }
 
+  const canDelete = currentUser.role === 'admin' || 
+                     currentUser.role === 'lead' || 
+                     currentUser.id === bug.reporter_id;
+
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-2">
@@ -118,7 +412,7 @@ const BugView = () => {
                 <div>
                   <CardTitle>Bug Details</CardTitle>
                   <CardDescription>
-                    Reported on {new Date(bug.created_at).toLocaleDateString()}
+                    Reported on {formatDate(bug.created_at)}
                   </CardDescription>
                 </div>
                 <div className="flex gap-2">
@@ -186,9 +480,40 @@ const BugView = () => {
               <CardTitle>Comments</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="text-center py-8 text-muted-foreground">
-                No comments yet
-              </div>
+              {commentsLoading ? (
+                <div className="space-y-4">
+                  <Skeleton className="h-24 w-full" />
+                  <Skeleton className="h-24 w-full" />
+                </div>
+              ) : comments && comments.length > 0 ? (
+                <div className="space-y-6">
+                  {comments.map((comment: BugComment) => (
+                    <div key={comment.id} className="flex gap-4">
+                      <Avatar className="h-10 w-10">
+                        <AvatarImage src={comment.user?.avatar || ''} alt={comment.user?.name || 'User'} />
+                        <AvatarFallback>
+                          {comment.user?.name?.charAt(0) || 'U'}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="flex-1 space-y-1">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <span className="font-medium">{comment.user?.name || 'Unknown User'}</span>
+                            <span className="text-xs text-muted-foreground ml-2">
+                              {formatDate(comment.created_at)}
+                            </span>
+                          </div>
+                        </div>
+                        <p className="text-sm">{comment.content}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-8 text-muted-foreground">
+                  No comments yet
+                </div>
+              )}
               
               <Separator />
               
@@ -223,10 +548,10 @@ const BugView = () => {
                   <p className="text-sm font-medium">Reporter</p>
                   <div className="flex items-center gap-2 mt-1">
                     <Avatar className="h-6 w-6">
-                      <AvatarImage src="/placeholder.svg" alt="Reporter" />
-                      <AvatarFallback>JD</AvatarFallback>
+                      <AvatarImage src={bug.reporter?.avatar || ''} alt={bug.reporter?.name || 'Reporter'} />
+                      <AvatarFallback>{bug.reporter?.name?.charAt(0) || 'R'}</AvatarFallback>
                     </Avatar>
-                    <span className="text-sm">John Doe</span>
+                    <span className="text-sm">{bug.reporter?.name || 'Unknown'}</span>
                   </div>
                 </div>
               </div>
@@ -235,14 +560,22 @@ const BugView = () => {
                 <div>
                   <p className="text-sm font-medium">Assignee</p>
                   <div className="flex items-center gap-2 mt-1">
-                    <Avatar className="h-6 w-6">
-                      <AvatarImage src="/placeholder.svg" alt="Assignee" />
-                      <AvatarFallback>JS</AvatarFallback>
-                    </Avatar>
-                    <span className="text-sm">Jane Smith</span>
+                    {bug.assignee ? (
+                      <>
+                        <Avatar className="h-6 w-6">
+                          <AvatarImage src={bug.assignee?.avatar || ''} alt={bug.assignee?.name || 'Assignee'} />
+                          <AvatarFallback>{bug.assignee?.name?.charAt(0) || 'A'}</AvatarFallback>
+                        </Avatar>
+                        <span className="text-sm">{bug.assignee?.name}</span>
+                      </>
+                    ) : (
+                      <span className="text-sm text-muted-foreground">Unassigned</span>
+                    )}
                   </div>
                 </div>
-                <Button variant="outline" size="sm">Change</Button>
+                <Button variant="outline" size="sm" className="flex items-center gap-1">
+                  <UserPlus className="h-3 w-3" /> Change
+                </Button>
               </div>
             </CardContent>
           </Card>
@@ -252,19 +585,96 @@ const BugView = () => {
               <CardTitle>Actions</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
-              <Button className="w-full" variant="outline">
+              <Button 
+                className="w-full" 
+                variant="outline"
+                onClick={handleAssignToMe}
+                disabled={bug.assignee_id === currentUser.id}
+              >
                 Assign to me
               </Button>
-              <Button className="w-full" variant="outline">
-                Change Status
-              </Button>
-              <Button className="w-full" variant="outline">
-                Update Priority
-              </Button>
+              
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button className="w-full" variant="outline">
+                    Change Status
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  <DropdownMenuItem onClick={() => handleStatusChange('open')}>
+                    Open
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => handleStatusChange('in-progress')}>
+                    In Progress
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => handleStatusChange('in-review')}>
+                    In Review
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => handleStatusChange('resolved')}>
+                    Resolved
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => handleStatusChange('closed')}>
+                    Closed
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => handleStatusChange('reopened')}>
+                    Reopened
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button className="w-full" variant="outline">
+                    Update Priority
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  <DropdownMenuItem onClick={() => toast("Priority change not implemented yet")}>
+                    Low
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => toast("Priority change not implemented yet")}>
+                    Medium
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => toast("Priority change not implemented yet")}>
+                    High
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => toast("Priority change not implemented yet")}>
+                    Critical
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              
+              {canDelete && (
+                <Button 
+                  className="w-full" 
+                  variant="outline"
+                  onClick={handleDelete}
+                >
+                  <Trash2 className="h-4 w-4 mr-1" /> Delete Bug
+                </Button>
+              )}
             </CardContent>
           </Card>
         </div>
       </div>
+      
+      {/* Delete confirmation dialog */}
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete the bug {bugId}. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDelete} className="bg-destructive text-destructive-foreground">
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };
