@@ -2,12 +2,9 @@
 import React from 'react';
 
 const UserManagement = () => {
-  // Fixed the type error by providing proper typing
   const handleSomeAction = (value: string) => {
-    // Use proper typing instead of casting to 'any'
     const processedValue = value.trim().toLowerCase();
     console.log("Processing value:", processedValue);
-    // Further processing with the value
   };
   
   return (

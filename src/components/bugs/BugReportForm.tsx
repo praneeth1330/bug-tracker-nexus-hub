@@ -285,6 +285,8 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
         throw new Error("Failed to create bug: No data returned");
       }
       
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
       if (values.attachments && values.attachments.length > 0) {
         console.log(`Processing ${values.attachments.length} attachments`);
         
@@ -318,6 +320,22 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
               .getPublicUrl(fileName);
               
             console.log("File uploaded successfully, saving attachment metadata");
+            
+            const { data: checkBug } = await supabase
+              .from('bugs')
+              .select('id')
+              .eq('id', bugId)
+              .single();
+              
+            if (!checkBug) {
+              console.error("Bug not found when creating attachment:", bugId);
+              toast({
+                variant: "destructive",
+                title: "Metadata Error",
+                description: `Failed to link attachment to bug: Bug ${bugId} not found`
+              });
+              continue;
+            }
               
             const { error: attachmentError } = await supabase
               .from('attachments')
