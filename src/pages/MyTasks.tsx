@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bug, CheckCircle, Clock, FilterX } from 'lucide-react';
@@ -35,7 +34,15 @@ const MyTasks = () => {
         
         if (error) throw error;
         
-        setBugs(data || []);
+        const typeSafeBugs = data?.map(bug => ({
+          ...bug,
+          projectId: bug.project_id,
+          reporterId: bug.reporter_id,
+          createdAt: bug.created_at || '',
+          updatedAt: bug.updated_at || ''
+        })) || [];
+        
+        setBugs(typeSafeBugs);
       } catch (error) {
         console.error('Error fetching tasks:', error);
       } finally {

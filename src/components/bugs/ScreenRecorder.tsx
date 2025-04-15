@@ -19,10 +19,7 @@ const ScreenRecorder = ({ onRecordingComplete }: ScreenRecorderProps) => {
   const startScreenRecording = async () => {
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({ 
-        video: { 
-          // Fix the cursor type issue
-          cursor: "always" as unknown as boolean
-        },
+        video: true,  // Removed the cursor type issue
         audio: true 
       });
       
@@ -94,7 +91,7 @@ const ScreenRecorder = ({ onRecordingComplete }: ScreenRecorderProps) => {
             type="button" 
             variant="outline" 
             onClick={startScreenRecording}
-            disabled={isRecording || !!previewUrl}
+            disabled={isRecording}
           >
             <Video className="h-4 w-4 mr-2" />
             Start Screen Recording

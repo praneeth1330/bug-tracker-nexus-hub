@@ -1,270 +1,153 @@
-import React, { useState } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import React from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { 
-  LayoutDashboard, 
   Bug, 
+  LayoutDashboard, 
+  LayoutList, 
   Users, 
   Settings, 
-  LogOut, 
-  PanelLeft, 
-  BarChart3,
-  Plus,
-  ClipboardList,
-  UserCircle
+  FileText 
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
-import { useToast } from '@/hooks/use-toast';
-import { supabase } from '@/integrations/supabase/client';
 import { Tables } from '@/integrations/supabase/types';
 
 interface SidebarProps {
-  collapsed?: boolean;
-  onToggle?: () => void;
-  userProfile?: Tables['profiles']['Row'] | null;
+  collapsed: boolean;
+  onToggle: () => void;
+  userProfile: Tables<'profiles'> | null;
 }
 
-export const Sidebar = ({ 
-  collapsed = false, 
-  onToggle, 
-  userProfile 
-}: SidebarProps) => {
-  const navigate = useNavigate();
-  const { toast } = useToast();
-  
-  const [isCollapsed, setIsCollapsed] = useState(collapsed);
-  
-  const toggleSidebar = () => {
-    setIsCollapsed(!isCollapsed);
-    onToggle?.();
-  };
-
-  const handleLogout = async () => {
-    try {
-      await supabase.auth.signOut();
-      toast({
-        title: "Logged out successfully",
-        description: "You have been logged out of your account",
-      });
-      navigate('/auth');
-    } catch (error) {
-      console.error('Error logging out:', error);
-      toast({
-        variant: "destructive",
-        title: "Error logging out",
-        description: "Please try again",
-      });
-    }
-  };
+const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, userProfile }) => {
+  const location = useLocation();
 
   return (
-    <div className={cn(
-      "h-screen bg-sidebar fixed left-0 top-0 z-40 flex flex-col transition-all duration-300",
-      collapsed ? "w-16" : "w-64"
-    )}>
-      <div className="flex items-center justify-between h-16 px-4 border-b border-sidebar-border">
-        <div className={cn(
-          "flex items-center gap-2",
-          isCollapsed && "justify-center w-full"
-        )}>
-          <Bug className="h-6 w-6 text-sidebar-primary" />
-          {!isCollapsed && (
-            <span className="font-semibold text-lg text-sidebar-foreground">NexusBug</span>
-          )}
-        </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          className={cn(
-            "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-            isCollapsed && "hidden"
-          )}
-          onClick={toggleSidebar}
-        >
-          <PanelLeft className="h-5 w-5" />
-        </Button>
-      </div>
-      
-      <div className={cn(
-        "flex flex-col gap-1 p-2 overflow-y-auto flex-1",
-        isCollapsed && "items-center"
-      )}>
-        {isCollapsed ? (
-          <>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground mb-2"
-              onClick={toggleSidebar}
-            >
-              <PanelLeft className="h-5 w-5" />
-            </Button>
-            
-            <NavLink to="/dashboard" title="Dashboard"
-              className={({ isActive }) => cn(
-                "flex items-center justify-center h-10 w-10 rounded-md text-sidebar-foreground transition-colors",
-                isActive 
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground" 
-                  : "hover:bg-sidebar-accent/50"
-              )}
-            >
-              <LayoutDashboard className="h-5 w-5" />
-            </NavLink>
-            
-            <NavLink to="/bugs" title="Bugs List"
-              className={({ isActive }) => cn(
-                "flex items-center justify-center h-10 w-10 rounded-md text-sidebar-foreground transition-colors",
-                isActive 
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground" 
-                  : "hover:bg-sidebar-accent/50"
-              )}
-            >
-              <Bug className="h-5 w-5" />
-            </NavLink>
-            
-            <NavLink to="/report-bug" title="Report Bug"
-              className={({ isActive }) => cn(
-                "flex items-center justify-center h-10 w-10 rounded-md text-sidebar-foreground transition-colors",
-                isActive 
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground" 
-                  : "hover:bg-sidebar-accent/50"
-              )}
-            >
-              <Plus className="h-5 w-5" />
-            </NavLink>
-            
-            <NavLink to="/teams" title="Teams"
-              className={({ isActive }) => cn(
-                "flex items-center justify-center h-10 w-10 rounded-md text-sidebar-foreground transition-colors",
-                isActive 
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground" 
-                  : "hover:bg-sidebar-accent/50"
-              )}
-            >
-              <Users className="h-5 w-5" />
-            </NavLink>
-            
-            <NavLink to="/reports" title="Reports"
-              className={({ isActive }) => cn(
-                "flex items-center justify-center h-10 w-10 rounded-md text-sidebar-foreground transition-colors",
-                isActive 
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground" 
-                  : "hover:bg-sidebar-accent/50"
-              )}
-            >
-              <BarChart3 className="h-5 w-5" />
-            </NavLink>
-            
-            <NavLink to="/my-tasks" title="My Tasks"
-              className={({ isActive }) => cn(
-                "flex items-center justify-center h-10 w-10 rounded-md text-sidebar-foreground transition-colors",
-                isActive 
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground" 
-                  : "hover:bg-sidebar-accent/50"
-              )}
-            >
-              <ClipboardList className="h-5 w-5" />
-            </NavLink>
-            
-            <NavLink to="/settings" title="Settings"
-              className={({ isActive }) => cn(
-                "flex items-center justify-center h-10 w-10 rounded-md text-sidebar-foreground transition-colors",
-                isActive 
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground" 
-                  : "hover:bg-sidebar-accent/50"
-              )}
-            >
-              <Settings className="h-5 w-5" />
-            </NavLink>
-
-            <NavLink to="/profile" title="Profile"
-              className={({ isActive }) => cn(
-                "flex items-center justify-center h-10 w-10 rounded-md text-sidebar-foreground transition-colors",
-                isActive 
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground" 
-                  : "hover:bg-sidebar-accent/50"
-              )}
-            >
-              <UserCircle className="h-5 w-5" />
-            </NavLink>
-          </>
-        ) : (
-          <>
-            <NavItem to="/dashboard" icon={LayoutDashboard} end>Dashboard</NavItem>
-            <NavItem to="/bugs" icon={Bug}>Bugs</NavItem>
-            <NavItem to="/report-bug" icon={Plus}>Report Bug</NavItem>
-            <NavItem to="/teams" icon={Users}>Teams</NavItem>
-            <NavItem to="/reports" icon={BarChart3}>Reports</NavItem>
-            <NavItem to="/my-tasks" icon={ClipboardList}>My Tasks</NavItem>
-            <NavItem to="/settings" icon={Settings}>Settings</NavItem>
-            <NavItem to="/profile" icon={UserCircle}>Profile</NavItem>
-          </>
-        )}
-      </div>
-      
-      <div className={cn(
-        "p-4 border-t border-sidebar-border flex items-center",
-        collapsed ? "justify-center" : "justify-between"
-      )}>
-        {!collapsed && userProfile && (
-          <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-full bg-sidebar-accent overflow-hidden">
-              {userProfile.avatar ? (
-                <img 
-                  src={userProfile.avatar} 
-                  alt={userProfile.name} 
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="h-full w-full flex items-center justify-center bg-primary text-primary-foreground">
-                  {userProfile.name.charAt(0)}
-                </div>
-              )}
-            </div>
-            <div>
-              <p className="text-sm font-medium text-sidebar-foreground">{userProfile.name}</p>
-              <p className="text-xs text-sidebar-foreground/70 capitalize">{userProfile.role}</p>
-            </div>
+    <aside
+      className={cn(
+        "fixed left-0 top-0 z-50 flex h-full flex-col bg-secondary border-r border-r-muted/50 shadow-md transition-all duration-300",
+        collapsed ? "w-16" : "w-64"
+      )}
+    >
+      <div className="flex-1 overflow-y-auto py-4 px-3">
+        <Link to="/" className="mb-8 flex items-center space-x-2 px-4">
+          <div className="h-8 w-8 rounded-md bg-muted">
+            <Bug className="h-5 w-5 p-1" />
           </div>
-        )}
-        <Button
-          variant="ghost"
-          size={collapsed ? "icon" : "default"}
-          className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-          onClick={handleLogout}
-        >
-          <LogOut className={cn("h-5 w-5", !collapsed && "mr-2")} />
-          {!collapsed && "Logout"}
-        </Button>
+          <span className={cn("font-bold", collapsed ? "hidden" : "block")}>
+            NexusBug
+          </span>
+        </Link>
+        
+        <ul className="space-y-2 font-medium">
+          <li>
+            <Link
+              to="/dashboard"
+              className={cn(
+                "flex items-center space-x-3 rounded-md p-2 text-sm hover:bg-accent hover:text-accent-foreground",
+                location.pathname === '/dashboard' || location.pathname === '/' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'
+              )}
+            >
+              <LayoutDashboard className="h-4 w-4" />
+              <span className={collapsed ? "hidden" : "block"}>Dashboard</span>
+            </Link>
+          </li>
+          <li>
+            <Link
+              to="/bugs"
+              className={cn(
+                "flex items-center space-x-3 rounded-md p-2 text-sm hover:bg-accent hover:text-accent-foreground",
+                location.pathname === '/bugs' || location.pathname.startsWith('/bugs/') ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'
+              )}
+            >
+              <Bug className="h-4 w-4" />
+              <span className={collapsed ? "hidden" : "block"}>Bugs</span>
+            </Link>
+          </li>
+          <li>
+            <Link
+              to="/report-bug"
+              className={cn(
+                "flex items-center space-x-3 rounded-md p-2 text-sm hover:bg-accent hover:text-accent-foreground",
+                location.pathname === '/report-bug' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'
+              )}
+            >
+              <FileText className="h-4 w-4" />
+              <span className={collapsed ? "hidden" : "block"}>Report Bug</span>
+            </Link>
+          </li>
+          <li>
+            <Link
+              to="/my-tasks"
+              className={cn(
+                "flex items-center space-x-3 rounded-md p-2 text-sm hover:bg-accent hover:text-accent-foreground",
+                location.pathname === '/my-tasks' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'
+              )}
+            >
+              <LayoutList className="h-4 w-4" />
+              <span className={collapsed ? "hidden" : "block"}>My Tasks</span>
+            </Link>
+          </li>
+          <li>
+            <Link
+              to="/teams"
+              className={cn(
+                "flex items-center space-x-3 rounded-md p-2 text-sm hover:bg-accent hover:text-accent-foreground",
+                location.pathname === '/teams' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'
+              )}
+            >
+              <Users className="h-4 w-4" />
+              <span className={collapsed ? "hidden" : "block"}>Teams</span>
+            </Link>
+          </li>
+          <li>
+            <Link
+              to="/reports"
+              className={cn(
+                "flex items-center space-x-3 rounded-md p-2 text-sm hover:bg-accent hover:text-accent-foreground",
+                location.pathname === '/reports' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'
+              )}
+            >
+              <FileText className="h-4 w-4" />
+              <span className={collapsed ? "hidden" : "block"}>Reports</span>
+            </Link>
+          </li>
+          <li>
+            <Link
+              to="/settings"
+              className={cn(
+                "flex items-center space-x-3 rounded-md p-2 text-sm hover:bg-accent hover:text-accent-foreground",
+                location.pathname === '/settings' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'
+              )}
+            >
+              <Settings className="h-4 w-4" />
+              <span className={collapsed ? "hidden" : "block"}>Settings</span>
+            </Link>
+          </li>
+        </ul>
       </div>
-    </div>
+      
+      <div className="border-t border-t-muted p-3">
+        <button
+          onClick={onToggle}
+          className="flex items-center justify-center rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-4 w-4"
+          >
+            <path d="M3 9h18v2H3V9m0 5h12v2H3v-2m0 5h18v2H3v-2" />
+          </svg>
+        </button>
+      </div>
+    </aside>
   );
 };
-
-const NavItem = ({ 
-  to, 
-  icon: Icon, 
-  children, 
-  end = false 
-}: { 
-  to: string; 
-  icon: React.ElementType; 
-  children: React.ReactNode;
-  end?: boolean;
-}) => (
-  <NavLink 
-    to={to} 
-    end={end}
-    className={({ isActive }) => cn(
-      "flex items-center gap-3 px-3 py-2 rounded-md text-sidebar-foreground transition-colors",
-      isActive 
-        ? "bg-sidebar-accent text-sidebar-accent-foreground" 
-        : "hover:bg-sidebar-accent/50"
-    )}
-  >
-    <Icon className="h-5 w-5" />
-    <span>{children}</span>
-  </NavLink>
-);
 
 export default Sidebar;

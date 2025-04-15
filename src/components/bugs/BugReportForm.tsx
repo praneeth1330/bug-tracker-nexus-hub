@@ -109,10 +109,10 @@ const BugReportForm = () => {
           status: 'open',
           priority: values.priority,
           project_id: values.project_id,
-          environment: values.environment,
-          steps_to_reproduce: values.stepsToReproduce,
-          expected_result: values.expectedResult,
-          actual_result: values.actualResult,
+          environment: values.environment || null,
+          steps_to_reproduce: values.stepsToReproduce || null,
+          expected_result: values.expectedResult || null,
+          actual_result: values.actualResult || null,
           reporter_id: user.id
         })
         .select();
@@ -217,7 +217,7 @@ const BugReportForm = () => {
       setIsSubmitting(false);
     }
   };
-  
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
       const newFiles = Array.from(e.target.files);
@@ -231,7 +231,7 @@ const BugReportForm = () => {
       });
     }
   };
-  
+
   const removeAttachment = (index: number) => {
     const newAttachments = [...attachments];
     const removedFile = newAttachments.splice(index, 1)[0];
@@ -245,11 +245,11 @@ const BugReportForm = () => {
     
     setAnnotatedImages(prev => prev.filter(p => p.file !== removedFile));
   };
-  
+
   const selectImageForAnnotation = (image: {file: File, url: string}) => {
     setSelectedImage(image);
   };
-  
+
   const saveAnnotatedImage = (annotatedDataUrl: string) => {
     if (selectedImage) {
       setAnnotatedImages(prev => [
@@ -263,6 +263,10 @@ const BugReportForm = () => {
         description: "Your annotations have been saved.",
       });
     }
+  };
+
+  const handleRecordingComplete = (blob: Blob, file: File) => {
+    setScreenRecording(blob);
   };
 
   return (
@@ -500,6 +504,10 @@ const BugReportForm = () => {
                 </div>
               )}
             </div>
+            
+            <ScreenRecorder 
+              onRecordingComplete={handleRecordingComplete} 
+            />
             
             <div>
               <Label htmlFor="attachments">Attachments</Label>

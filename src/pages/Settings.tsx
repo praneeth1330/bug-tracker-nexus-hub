@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,38 +22,26 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
+import { Tables } from '@/integrations/supabase/types';
 
-interface UserSettings {
-  language: string;
-  timezone: string;
-  autoRefresh: boolean;
-  compactView: boolean;
-  theme: string;
-  fontSize: string;
-  emailNotifications: boolean;
-  pushNotifications: boolean;
-  bugAssigned: boolean;
-  bugUpdated: boolean;
-  bugComments: boolean;
-  bugResolved: boolean;
-}
+type UserSettings = Tables<'user_settings'>;
 
 const Settings = () => {
   const [saving, setSaving] = useState(false);
   const { toast } = useToast();
-  const [settings, setSettings] = useState<UserSettings>({
+  const [settings, setSettings] = useState<Partial<UserSettings>>({
     language: "en",
     timezone: "utc",
-    autoRefresh: true,
-    compactView: false,
+    auto_refresh: true,
+    compact_view: false,
     theme: "system",
-    fontSize: "medium",
-    emailNotifications: true,
-    pushNotifications: true,
-    bugAssigned: true,
-    bugUpdated: true,
-    bugComments: true,
-    bugResolved: false,
+    font_size: "medium",
+    email_notifications: true,
+    push_notifications: true,
+    bug_assigned: true,
+    bug_updated: true,
+    bug_comments: true,
+    bug_resolved: false,
   });
 
   useEffect(() => {
@@ -63,40 +50,14 @@ const Settings = () => {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return;
         
-        // First check if the user_settings table exists by looking at its schema
-        const { data: tableExists } = await supabase
-          .from('user_settings')
-          .select('*')
-          .limit(1)
-          .maybeSingle();
-        
-        // If the table doesn't exist or has no data for this user, we'll use defaults
-        if (tableExists === null) {
-          console.log("No user settings found, using defaults");
-          return;
-        }
-          
         const { data, error } = await supabase
-          .from('user_settings')
+          .from("user_settings")
           .select('*')
           .eq('user_id', user.id)
           .maybeSingle();
           
         if (data && !error) {
-          setSettings({
-            language: data.language || "en",
-            timezone: data.timezone || "utc",
-            autoRefresh: data.auto_refresh || true,
-            compactView: data.compact_view || false,
-            theme: data.theme || "system",
-            fontSize: data.font_size || "medium",
-            emailNotifications: data.email_notifications || true,
-            pushNotifications: data.push_notifications || true,
-            bugAssigned: data.bug_assigned || true,
-            bugUpdated: data.bug_updated || true,
-            bugComments: data.bug_comments || true,
-            bugResolved: data.bug_resolved || false,
-          });
+          setSettings(data);
         }
       } catch (error) {
         console.error("Error fetching settings:", error);
@@ -122,22 +83,10 @@ const Settings = () => {
       }
       
       const { error } = await supabase
-        .from('user_settings')
+        .from("user_settings")
         .upsert({
           user_id: user.id,
-          language: settings.language,
-          timezone: settings.timezone,
-          auto_refresh: settings.autoRefresh,
-          compact_view: settings.compactView,
-          theme: settings.theme,
-          font_size: settings.fontSize,
-          email_notifications: settings.emailNotifications,
-          push_notifications: settings.pushNotifications,
-          bug_assigned: settings.bugAssigned,
-          bug_updated: settings.bugUpdated,
-          bug_comments: settings.bugComments,
-          bug_resolved: settings.bugResolved,
-          updated_at: new Date().toISOString()
+          ...settings
         }, {
           onConflict: 'user_id'
         });
@@ -152,7 +101,7 @@ const Settings = () => {
       console.error("Error saving settings:", error);
       toast({
         title: "Error saving settings",
-        description: "There was a problem saving your settings",
+        description: error instanceof Error ? error.message : "Please try again later.",
         variant: "destructive"
       });
     } finally {
@@ -242,8 +191,8 @@ const Settings = () => {
                 </div>
                 <Switch 
                   id="auto-refresh" 
-                  checked={settings.autoRefresh}
-                  onCheckedChange={value => handleToggle('autoRefresh', value)}
+                  checked={settings.auto_refresh}
+                  onCheckedChange={value => handleToggle('auto_refresh', value)}
                 />
               </div>
               
@@ -256,8 +205,8 @@ const Settings = () => {
                 </div>
                 <Switch 
                   id="compact-view"
-                  checked={settings.compactView}
-                  onCheckedChange={value => handleToggle('compactView', value)}
+                  checked={settings.compact_view}
+                  onCheckedChange={value => handleToggle('compact_view', value)}
                 />
               </div>
             </CardContent>
@@ -286,8 +235,8 @@ const Settings = () => {
                   </p>
                 </div>
                 <Switch 
-                  checked={settings.emailNotifications}
-                  onCheckedChange={value => handleToggle('emailNotifications', value)}
+                  checked={settings.email_notifications}
+                  onCheckedChange={value => handleToggle('email_notifications', value)}
                 />
               </div>
               
@@ -299,8 +248,8 @@ const Settings = () => {
                   </p>
                 </div>
                 <Switch 
-                  checked={settings.pushNotifications}
-                  onCheckedChange={value => handleToggle('pushNotifications', value)}
+                  checked={settings.push_notifications}
+                  onCheckedChange={value => handleToggle('push_notifications', value)}
                 />
               </div>
               
@@ -313,8 +262,8 @@ const Settings = () => {
                   <Label htmlFor="bug-assigned">Bugs assigned to me</Label>
                   <Switch 
                     id="bug-assigned" 
-                    checked={settings.bugAssigned}
-                    onCheckedChange={value => handleToggle('bugAssigned', value)}
+                    checked={settings.bug_assigned}
+                    onCheckedChange={value => handleToggle('bug_assigned', value)}
                   />
                 </div>
                 
@@ -322,8 +271,8 @@ const Settings = () => {
                   <Label htmlFor="bug-updated">Updates to my reported bugs</Label>
                   <Switch 
                     id="bug-updated" 
-                    checked={settings.bugUpdated}
-                    onCheckedChange={value => handleToggle('bugUpdated', value)}
+                    checked={settings.bug_updated}
+                    onCheckedChange={value => handleToggle('bug_updated', value)}
                   />
                 </div>
                 
@@ -331,8 +280,8 @@ const Settings = () => {
                   <Label htmlFor="bug-comments">New comments on my bugs</Label>
                   <Switch 
                     id="bug-comments" 
-                    checked={settings.bugComments}
-                    onCheckedChange={value => handleToggle('bugComments', value)}
+                    checked={settings.bug_comments}
+                    onCheckedChange={value => handleToggle('bug_comments', value)}
                   />
                 </div>
                 
@@ -340,8 +289,8 @@ const Settings = () => {
                   <Label htmlFor="bug-resolved">Bugs marked as resolved</Label>
                   <Switch 
                     id="bug-resolved"
-                    checked={settings.bugResolved}
-                    onCheckedChange={value => handleToggle('bugResolved', value)}
+                    checked={settings.bug_resolved}
+                    onCheckedChange={value => handleToggle('bug_resolved', value)}
                   />
                 </div>
               </div>
@@ -383,8 +332,8 @@ const Settings = () => {
               <div className="space-y-2">
                 <Label htmlFor="font-size">Font Size</Label>
                 <Select 
-                  value={settings.fontSize}
-                  onValueChange={value => handleChange('fontSize', value)}
+                  value={settings.font_size}
+                  onValueChange={value => handleChange('font_size', value)}
                 >
                   <SelectTrigger id="font-size">
                     <SelectValue placeholder="Select font size" />

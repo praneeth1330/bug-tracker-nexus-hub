@@ -292,6 +292,63 @@ export type Database = {
         }
         Relationships: []
       }
+      user_settings: {
+        Row: {
+          auto_refresh: boolean
+          bug_assigned: boolean
+          bug_comments: boolean
+          bug_resolved: boolean
+          bug_updated: boolean
+          compact_view: boolean
+          created_at: string | null
+          email_notifications: boolean
+          font_size: string
+          id: string
+          language: string
+          push_notifications: boolean
+          theme: string
+          timezone: string
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          auto_refresh?: boolean
+          bug_assigned?: boolean
+          bug_comments?: boolean
+          bug_resolved?: boolean
+          bug_updated?: boolean
+          compact_view?: boolean
+          created_at?: string | null
+          email_notifications?: boolean
+          font_size?: string
+          id?: string
+          language?: string
+          push_notifications?: boolean
+          theme?: string
+          timezone?: string
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          auto_refresh?: boolean
+          bug_assigned?: boolean
+          bug_comments?: boolean
+          bug_resolved?: boolean
+          bug_updated?: boolean
+          compact_view?: boolean
+          created_at?: string | null
+          email_notifications?: boolean
+          font_size?: string
+          id?: string
+          language?: string
+          push_notifications?: boolean
+          theme?: string
+          timezone?: string
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
