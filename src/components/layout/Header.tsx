@@ -1,6 +1,6 @@
 
 import { useState } from 'react';
-import { Bell, Search } from 'lucide-react';
+import { Bell, Search, LogOut, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -10,13 +10,51 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { supabase } from '@/integrations/supabase/client';
+import { useNavigate } from 'react-router-dom';
+import { useToast } from '@/hooks/use-toast';
 
 interface HeaderProps {
   title?: string;
+  userProfile?: any;
 }
 
-const Header = ({ title = 'Dashboard' }: HeaderProps) => {
+const Header = ({ title = 'Dashboard', userProfile }: HeaderProps) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const navigate = useNavigate();
+  const { toast } = useToast();
+
+  const handleLogout = async () => {
+    try {
+      const { error } = await supabase.auth.signOut();
+      
+      if (error) throw error;
+      
+      toast({
+        title: "Logged out successfully",
+        description: "You have been logged out of your account",
+      });
+      
+      navigate('/auth');
+    } catch (error: any) {
+      console.error('Error logging out:', error);
+      toast({
+        variant: "destructive",
+        title: "Logout failed",
+        description: error.message || "Could not log out. Please try again."
+      });
+    }
+  };
+  
+  const getInitials = (name: string) => {
+    return name
+      .split(' ')
+      .map(part => part.charAt(0))
+      .join('')
+      .toUpperCase()
+      .substring(0, 2);
+  };
   
   return (
     <header className="h-16 border-b border-border flex items-center px-4 bg-background justify-between">
@@ -75,6 +113,34 @@ const Header = ({ title = 'Dashboard' }: HeaderProps) => {
             <DropdownMenuSeparator />
             <DropdownMenuItem className="justify-center text-center p-2 cursor-pointer">
               <span className="text-sm text-primary">View all notifications</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" className="relative flex items-center gap-2 p-1 pl-2 pr-3">
+              <Avatar className="h-8 w-8">
+                <AvatarImage src={userProfile?.avatar || undefined} alt={userProfile?.name || ''} />
+                <AvatarFallback>
+                  {userProfile?.name ? getInitials(userProfile.name) : 'U'}
+                </AvatarFallback>
+              </Avatar>
+              <div className="hidden md:block text-left">
+                <p className="text-sm font-medium leading-none">{userProfile?.name || 'User'}</p>
+                <p className="text-xs text-muted-foreground capitalize">{userProfile?.role || 'User'}</p>
+              </div>
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuItem onClick={() => navigate('/profile')}>
+              <User className="mr-2 h-4 w-4" />
+              Profile
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={handleLogout}>
+              <LogOut className="mr-2 h-4 w-4" />
+              Log out
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

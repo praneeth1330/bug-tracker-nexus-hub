@@ -1,188 +1,102 @@
-
-import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import { useForm, Controller } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import * as z from "zod";
-import {
-  Form,
-  FormControl,
-  FormDescription,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-} from "@/components/ui/alert";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { toast } from "sonner";
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { Button } from '@/components/ui/button';
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useToast } from '@/hooks/use-toast';
+import { useUser } from '@/hooks/use-user';
+import { BugStatus, BugPriority } from '@/types';
 import { supabase } from '@/integrations/supabase/client';
-import { useQuery } from '@tanstack/react-query';
-import { AlertCircle, FileUp, Loader2, X } from 'lucide-react';
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { MultiSelect } from './MultiSelect';
+import { FileInput } from './FileInput';
 
-const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
-const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"];
-
-const FormSchema = z.object({
-  title: z.string().min(5, "Title must be at least 5 characters"),
-  description: z.string().min(10, "Description must be at least 10 characters"),
-  priority: z.enum(["low", "medium", "high", "critical"]),
-  status: z.enum(["open", "in-progress", "resolved", "closed", "in-review", "reopened"]).default("open"),
-  project_id: z.string().uuid().optional().nullable(),
-  module_id: z.string().optional().nullable(),
-  environment: z.string().optional().nullable(),
-  steps_to_reproduce: z.string().optional().nullable(),
-  expected_result: z.string().optional().nullable(),
-  actual_result: z.string().optional().nullable(),
-  files: z
-    .array(
-      z.object({
-        file: z.instanceof(File),
-        preview: z.string(),
-      })
-    )
-    .optional(),
+const bugFormSchema = z.object({
+  title: z.string().min(3, {
+    message: "Title must be at least 3 characters.",
+  }),
+  description: z.string().min(10, {
+    message: "Description must be at least 10 characters.",
+  }),
+  status: z.enum([BugStatus.OPEN, BugStatus.IN_PROGRESS, BugStatus.RESOLVED, BugStatus.CLOSED]),
+  priority: z.enum([BugPriority.LOW, BugPriority.MEDIUM, BugPriority.HIGH, BugPriority.CRITICAL]),
+  project_id: z.string().optional(),
+  team_id: z.string().optional(),
+  assignee_id: z.string().optional(),
+  environment: z.string().optional(),
+  steps_to_reproduce: z.string().optional(),
+  expected_result: z.string().optional(),
+  actual_result: z.string().optional(),
+  attachments: z.array(z.instanceof(File)).optional(),
 });
 
-type FormValues = z.infer<typeof FormSchema>;
+export type BugFormValues = z.infer<typeof bugFormSchema>;
 
 interface BugReportFormProps {
   onSubmit?: () => void;
 }
 
-const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit = () => {} }) => {
-  const [status, setStatus] = useState<'idle' | 'error' | 'success' | 'loading'>('idle');
-  const [fileErrors, setFileErrors] = useState<string[]>([]);
-  const [selectedFiles, setSelectedFiles] = useState<Array<{ file: File, preview: string }>>([]);
-  const navigate = useNavigate();
-
-  const form = useForm<FormValues>({
-    resolver: zodResolver(FormSchema),
+export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
+  const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const { toast } = useToast();
+  const { user: currentUser } = useUser();
+  
+  const form = useForm<BugFormValues>({
+    resolver: zodResolver(bugFormSchema),
     defaultValues: {
       title: "",
       description: "",
-      priority: "medium",
-      status: "open",
-      project_id: null,
-      module_id: null,
-      environment: null,
-      steps_to_reproduce: null,
-      expected_result: null,
-      actual_result: null,
-      files: [],
+      status: BugStatus.OPEN,
+      priority: BugPriority.MEDIUM,
     },
   });
-
-  // Fetch current user
-  const { data: currentUser } = useQuery({
-    queryKey: ['currentUser'],
-    queryFn: async () => {
-      const { data: sessionData } = await supabase.auth.getSession();
-      if (sessionData?.session) {
-        return { id: sessionData.session.user.id };
-      }
-      return null;
-    },
-  });
-
-  // Fetch projects for dropdown
-  const { data: projects } = useQuery({
-    queryKey: ['projects'],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('projects')
-        .select('id, name')
-        .order('name');
-      
-      if (error) {
-        throw error;
-      }
-      
-      return data || [];
-    },
-  });
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const errors: string[] = [];
-    const newFiles: { file: File, preview: string }[] = [];
-    
-    if (e.target.files && e.target.files.length > 0) {
-      Array.from(e.target.files).forEach(file => {
-        // Validate file size
-        if (file.size > MAX_FILE_SIZE) {
-          errors.push(`${file.name} is too large. Maximum size is 10MB.`);
-          return;
-        }
-        
-        // Validate file type
-        if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) {
-          errors.push(`${file.name} has unsupported format. Use JPG, PNG, WebP or GIF.`);
-          return;
-        }
-        
-        // Create preview URL
-        const preview = URL.createObjectURL(file);
-        newFiles.push({ file, preview });
-      });
-    }
-    
-    setFileErrors(errors);
-    if (errors.length === 0 && newFiles.length > 0) {
-      setSelectedFiles([...selectedFiles, ...newFiles]);
-      form.setValue("files", [...selectedFiles, ...newFiles]);
-    }
-  };
-
-  const removeFile = (index: number) => {
-    const updatedFiles = [...selectedFiles];
-    URL.revokeObjectURL(updatedFiles[index].preview);
-    updatedFiles.splice(index, 1);
-    setSelectedFiles(updatedFiles);
-    form.setValue("files", updatedFiles);
-  };
-
-  // Cleanup URLs on unmount
-  useEffect(() => {
-    return () => {
-      selectedFiles.forEach(file => {
-        URL.revokeObjectURL(file.preview);
-      });
-    };
-  }, []);
-
-  const handleSubmitForm = async (values: FormValues) => {
-    if (!currentUser?.id) {
-      toast.error("You must be logged in to submit a bug report");
+  
+  const projects = [
+    { value: 'project-1', label: 'Project A' },
+    { value: 'project-2', label: 'Project B' },
+    { value: 'project-3', label: 'Project C' },
+  ];
+  
+  const teams = [
+    { value: 'team-1', label: 'Team X' },
+    { value: 'team-2', label: 'Team Y' },
+    { value: 'team-3', label: 'Team Z' },
+  ];
+  
+  const assignees = [
+    { value: 'assignee-1', label: 'Alice' },
+    { value: 'assignee-2', label: 'Bob' },
+    { value: 'assignee-3', label: 'Charlie' },
+  ];
+  
+  const handleSubmit = async (values: BugFormValues) => {
+    if (!currentUser) {
+      toast.error("You must be logged in to report a bug");
       return;
     }
-
+    
     setStatus('loading');
     
     try {
-      // First insert the bug - IMPORTANT: We don't specify an ID field
+      // Generate a bug ID with the format BUG-XXX using the current timestamp
+      const timestamp = new Date().getTime();
+      const bugId = `BUG-${timestamp.toString().slice(-6)}`;
+      
+      // Insert the bug with our generated ID
       const { data: bugData, error: bugError } = await supabase
         .from('bugs')
         .insert({
+          id: bugId, // Add the ID field here
           title: values.title,
           description: values.description,
+          status: values.status,
           priority: values.priority,
-          status: values.status || "open",
-          project_id: values.project_id,
-          module_id: values.module_id || null,
+          project_id: values.project_id || null,
+          team_id: values.team_id || null,
+          assignee_id: values.assignee_id || null,
           environment: values.environment || null,
           steps_to_reproduce: values.steps_to_reproduce || null,
           expected_result: values.expected_result || null,
@@ -191,7 +105,7 @@ const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit = () => {} }) =>
         })
         .select('id')
         .single();
-
+        
       if (bugError) {
         throw bugError;
       }
@@ -218,55 +132,54 @@ const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit = () => {} }) =>
         }
       }
       
-      // Upload files if any
-      if (selectedFiles.length > 0 && bugData?.id) {
-        await Promise.all(selectedFiles.map(async ({ file }) => {
-          const fileExt = file.name.split('.').pop();
-          const filePath = `${bugData.id}/${Date.now()}.${fileExt}`;
-          
-          console.log(`Uploading ${file.name} to ${filePath}`);
-          
-          const { error: uploadError, data: uploadData } = await supabase.storage
+      // Upload attachments if any
+      if (values.attachments && values.attachments.length > 0) {
+        const uploadPromises = values.attachments.map(async (file) => {
+          const fileName = `${bugData.id}/${Date.now()}-${file.name}`;
+          const { error: uploadError, data } = await supabase.storage
             .from('bug_attachments')
-            .upload(filePath, file);
+            .upload(fileName, file);
             
           if (uploadError) {
-            console.error("File upload error:", uploadError);
             throw uploadError;
           }
           
-          console.log("File uploaded successfully:", uploadData);
-          
-          // Get file URL
-          const { data: urlData } = supabase.storage
+          const { data: { publicUrl } } = supabase.storage
             .from('bug_attachments')
-            .getPublicUrl(filePath);
+            .getPublicUrl(fileName);
             
-          console.log("File public URL:", urlData);
-            
-          // Save attachment reference in the database
+          // Save attachment metadata to the database
           const { error: attachmentError } = await supabase
             .from('attachments')
             .insert({
               bug_id: bugData.id,
               name: file.name,
+              url: publicUrl,
               type: file.type,
-              size: file.size,
-              url: urlData.publicUrl
+              size: file.size
             });
             
           if (attachmentError) {
-            console.error("Attachment record error:", attachmentError);
             throw attachmentError;
           }
           
-          console.log("Attachment record created successfully");
-        }));
+          return publicUrl;
+        });
+        
+        try {
+          await Promise.all(uploadPromises);
+        } catch (uploadError: any) {
+          console.error("Error uploading file:", uploadError);
+          toast.error(`Failed to upload file: ${uploadError.message}`);
+          // Continue execution as the bug was created successfully
+        }
       }
       
+      form.reset();
       setStatus('success');
-      toast.success("Bug reported successfully!");
+      toast.success("Bug report submitted successfully!");
       
+      // Navigate after a short delay to allow the success toast to be seen
       setTimeout(() => {
         onSubmit();
       }, 1500);
@@ -277,57 +190,26 @@ const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit = () => {} }) =>
     }
   };
 
-  if (status === 'loading') {
-    return (
-      <Alert>
-        <AlertCircle className="h-4 w-4" />
-        <AlertTitle>Submitting</AlertTitle>
-        <AlertDescription>Please wait while we process your bug report.</AlertDescription>
-      </Alert>
-    );
-  }
-
-  if (status === 'error') {
-    return (
-      <Alert variant="destructive">
-        <AlertCircle className="h-4 w-4" />
-        <AlertTitle>Error</AlertTitle>
-        <AlertDescription>
-          There was a problem submitting your bug report. Please try again.
-        </AlertDescription>
-      </Alert>
-    );
-  }
-
-  if (status === 'success') {
-    return (
-      <Alert>
-        <AlertCircle className="h-4 w-4" />
-        <AlertTitle>Success</AlertTitle>
-        <AlertDescription>
-          Your bug report has been submitted successfully.
-        </AlertDescription>
-      </Alert>
-    );
-  }
-
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(handleSubmitForm)} className="space-y-6">
+      <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-8">
         <FormField
           control={form.control}
           name="title"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Bug Title</FormLabel>
+              <FormLabel>Title</FormLabel>
               <FormControl>
-                <Input placeholder="Enter a descriptive title" {...field} />
+                <Input placeholder="Enter a title for the bug" {...field} />
               </FormControl>
+              <FormDescription>
+                This is the title of the bug that will be displayed in the bug list.
+              </FormDescription>
               <FormMessage />
             </FormItem>
           )}
         />
-
+        
         <FormField
           control={form.control}
           name="description"
@@ -335,71 +217,156 @@ const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit = () => {} }) =>
             <FormItem>
               <FormLabel>Description</FormLabel>
               <FormControl>
-                <Textarea 
-                  placeholder="Describe the bug in detail" 
-                  rows={4}
-                  {...field} 
+                <Textarea
+                  placeholder="Describe the bug in detail"
+                  className="resize-none"
+                  {...field}
                 />
               </FormControl>
+              <FormDescription>
+                Provide a detailed description of the bug.
+              </FormDescription>
               <FormMessage />
             </FormItem>
           )}
         />
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        
+        <div className="flex flex-col md:flex-row gap-4">
           <FormField
             control={form.control}
-            name="priority"
+            name="status"
             render={({ field }) => (
-              <FormItem>
-                <FormLabel>Priority</FormLabel>
+              <FormItem className="w-full">
+                <FormLabel>Status</FormLabel>
                 <Select onValueChange={field.onChange} defaultValue={field.value}>
                   <FormControl>
                     <SelectTrigger>
-                      <SelectValue placeholder="Select priority" />
+                      <SelectValue placeholder="Select a status" />
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
-                    <SelectItem value="low">Low</SelectItem>
-                    <SelectItem value="medium">Medium</SelectItem>
-                    <SelectItem value="high">High</SelectItem>
-                    <SelectItem value="critical">Critical</SelectItem>
+                    <SelectItem value={BugStatus.OPEN}>Open</SelectItem>
+                    <SelectItem value={BugStatus.IN_PROGRESS}>In Progress</SelectItem>
+                    <SelectItem value={BugStatus.RESOLVED}>Resolved</SelectItem>
+                    <SelectItem value={BugStatus.CLOSED}>Closed</SelectItem>
                   </SelectContent>
                 </Select>
+                <FormDescription>
+                  Select the current status of the bug.
+                </FormDescription>
                 <FormMessage />
               </FormItem>
             )}
           />
-
+          
           <FormField
             control={form.control}
-            name="project_id"
+            name="priority"
             render={({ field }) => (
-              <FormItem>
-                <FormLabel>Project</FormLabel>
-                <Select 
-                  onValueChange={field.onChange} 
-                  defaultValue={field.value || undefined}
-                >
+              <FormItem className="w-full">
+                <FormLabel>Priority</FormLabel>
+                <Select onValueChange={field.onChange} defaultValue={field.value}>
                   <FormControl>
                     <SelectTrigger>
-                      <SelectValue placeholder="Select project (optional)" />
+                      <SelectValue placeholder="Select a priority" />
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
-                    {projects?.map(project => (
-                      <SelectItem key={project.id} value={project.id}>
-                        {project.name}
-                      </SelectItem>
-                    ))}
+                    <SelectItem value={BugPriority.LOW}>Low</SelectItem>
+                    <SelectItem value={BugPriority.MEDIUM}>Medium</SelectItem>
+                    <SelectItem value={BugPriority.HIGH}>High</SelectItem>
+                    <SelectItem value={BugPriority.CRITICAL}>Critical</SelectItem>
                   </SelectContent>
                 </Select>
+                <FormDescription>
+                  Set the priority of the bug.
+                </FormDescription>
                 <FormMessage />
               </FormItem>
             )}
           />
         </div>
-
+        
+        <div className="flex flex-col md:flex-row gap-4">
+          <FormField
+            control={form.control}
+            name="project_id"
+            render={({ field }) => (
+              <FormItem className="w-full">
+                <FormLabel>Project</FormLabel>
+                <Select onValueChange={field.onChange} defaultValue={field.value}>
+                  <FormControl>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select a project" />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    {projects.map((project) => (
+                      <SelectItem key={project.value} value={project.value}>{project.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FormDescription>
+                  Assign the bug to a project.
+                </FormDescription>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          
+          <FormField
+            control={form.control}
+            name="team_id"
+            render={({ field }) => (
+              <FormItem className="w-full">
+                <FormLabel>Team</FormLabel>
+                <Select onValueChange={field.onChange} defaultValue={field.value}>
+                  <FormControl>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select a team" />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    {teams.map((team) => (
+                      <SelectItem key={team.value} value={team.value}>{team.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FormDescription>
+                  Assign the bug to a team.
+                </FormDescription>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          
+          <FormField
+            control={form.control}
+            name="assignee_id"
+            render={({ field }) => (
+              <FormItem className="w-full">
+                <FormLabel>Assignee</FormLabel>
+                <Select onValueChange={field.onChange} defaultValue={field.value}>
+                  <FormControl>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select an assignee" />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    {assignees.map((assignee) => (
+                      <SelectItem key={assignee.value} value={assignee.value}>{assignee.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FormDescription>
+                  Assign the bug to a specific person.
+                </FormDescription>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        </div>
+        
         <FormField
           control={form.control}
           name="environment"
@@ -407,17 +374,16 @@ const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit = () => {} }) =>
             <FormItem>
               <FormLabel>Environment</FormLabel>
               <FormControl>
-                <Input 
-                  placeholder="Environment where the bug occurs (e.g., Production, Development)" 
-                  {...field} 
-                  value={field.value || ''}
-                />
+                <Input placeholder="e.g., Production, Staging, Development" {...field} />
               </FormControl>
+              <FormDescription>
+                Specify the environment where the bug occurred.
+              </FormDescription>
               <FormMessage />
             </FormItem>
           )}
         />
-
+        
         <FormField
           control={form.control}
           name="steps_to_reproduce"
@@ -425,128 +391,85 @@ const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit = () => {} }) =>
             <FormItem>
               <FormLabel>Steps to Reproduce</FormLabel>
               <FormControl>
-                <Textarea 
-                  placeholder="List the steps to reproduce the bug" 
-                  rows={3}
+                <Textarea
+                  placeholder="List the steps to reproduce the bug"
+                  className="resize-none"
                   {...field}
-                  value={field.value || ''}
                 />
               </FormControl>
+              <FormDescription>
+                Provide clear steps to reproduce the bug.
+              </FormDescription>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        
+        <FormField
+          control={form.control}
+          name="expected_result"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Expected Result</FormLabel>
+              <FormControl>
+                <Textarea
+                  placeholder="Describe what you expected to happen"
+                  className="resize-none"
+                  {...field}
+                />
+              </FormControl>
+              <FormDescription>
+                Describe the expected outcome.
+              </FormDescription>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        
+        <FormField
+          control={form.control}
+          name="actual_result"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Actual Result</FormLabel>
+              <FormControl>
+                <Textarea
+                  placeholder="Describe what actually happened"
+                  className="resize-none"
+                  {...field}
+                />
+              </FormControl>
+              <FormDescription>
+                Describe the actual outcome.
+              </FormDescription>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        
+        <FormField
+          control={form.control}
+          name="attachments"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Attachments</FormLabel>
+              <FormControl>
+                <FileInput
+                  onChange={(files) => field.onChange(Array.from(files || []))}
+                />
+              </FormControl>
+              <FormDescription>
+                Attach any relevant files (e.g., screenshots, logs).
+              </FormDescription>
               <FormMessage />
             </FormItem>
           )}
         />
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <FormField
-            control={form.control}
-            name="expected_result"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Expected Result</FormLabel>
-                <FormControl>
-                  <Textarea 
-                    placeholder="What did you expect to happen?" 
-                    rows={3}
-                    {...field}
-                    value={field.value || ''}
-                  />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="actual_result"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Actual Result</FormLabel>
-                <FormControl>
-                  <Textarea 
-                    placeholder="What actually happened?" 
-                    rows={3}
-                    {...field}
-                    value={field.value || ''}
-                  />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-        </div>
-
-        {/* File upload */}
-        <FormItem>
-          <FormLabel>Attachments</FormLabel>
-          <FormDescription>
-            Upload screenshots or other files to help explain the bug (10MB max per file)
-          </FormDescription>
-          
-          <div className="flex flex-col space-y-2">
-            <label className="flex items-center justify-center w-full h-32 px-4 transition bg-white border-2 border-gray-300 border-dashed rounded-md appearance-none cursor-pointer hover:border-gray-400 focus:outline-none">
-              <span className="flex flex-col items-center space-y-2">
-                <FileUp className="w-6 h-6 text-gray-600" />
-                <span className="font-medium text-gray-600">
-                  Drop files to attach, or browse
-                </span>
-                <span className="text-xs text-gray-500">
-                  Supported formats: JPG, PNG, GIF, WebP (Max 10MB)
-                </span>
-              </span>
-              <input
-                type="file"
-                className="hidden"
-                accept="image/png, image/jpeg, image/gif, image/webp"
-                onChange={handleFileChange}
-                multiple
-              />
-            </label>
-            
-            {fileErrors.length > 0 && (
-              <div className="text-sm text-red-500">
-                {fileErrors.map((error, i) => (
-                  <p key={i}>{error}</p>
-                ))}
-              </div>
-            )}
-            
-            {selectedFiles.length > 0 && (
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
-                {selectedFiles.map((file, index) => (
-                  <div key={index} className="relative">
-                    <img 
-                      src={file.preview} 
-                      alt={`Preview ${index}`}
-                      className="object-cover w-full h-24 rounded-md"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => removeFile(index)}
-                      className="absolute -top-2 -right-2 p-1 bg-red-500 rounded-full text-white"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                    <span className="text-xs truncate block mt-1">{file.file.name}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </FormItem>
-
-        <div className="flex justify-end space-x-2">
-          <Button type="button" variant="outline" onClick={() => navigate("/bugs")}>
-            Cancel
-          </Button>
-          <Button type="submit">
-            Submit Bug Report
-          </Button>
-        </div>
+        <Button disabled={status === 'loading'} type="submit">
+          {status === 'loading' ? "Submitting..." : "Submit Bug Report"}
+        </Button>
       </form>
     </Form>
   );
 };
-
-export default BugReportForm;

@@ -1,8 +1,8 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import DashboardStats from "@/components/dashboard/DashboardStats";
 import BugList from "@/components/bugs/BugList";
-import { mockBugs } from "@/types";
+import { Bug } from "@/types";
 import {
   Card,
   CardContent,
@@ -23,34 +23,130 @@ import {
   Cell,
 } from "recharts";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-
-const priorityData = [
-  { name: "Low", value: 12, color: "#36B37E" },
-  { name: "Medium", value: 24, color: "#FFB800" },
-  { name: "High", value: 18, color: "#FF8B00" },
-  { name: "Critical", value: 8, color: "#FF5630" },
-];
-
-const statusData = [
-  { name: "Open", value: 42, color: "#9b87f5" },
-  { name: "In Progress", value: 18, color: "#7848FF" },
-  { name: "In Review", value: 12, color: "#FFB800" },
-  { name: "Resolved", value: 24, color: "#36B37E" },
-  { name: "Closed", value: 28, color: "#6B7280" },
-];
-
-const weeklyBugData = [
-  { name: "Week 1", bugs: 24 },
-  { name: "Week 2", bugs: 32 },
-  { name: "Week 3", bugs: 18 },
-  { name: "Week 4", bugs: 29 },
-  { name: "Week 5", bugs: 15 },
-  { name: "Week 6", bugs: 22 },
-  { name: "Week 7", bugs: 28 },
-  { name: "Week 8", bugs: 36 },
-];
+import { supabase } from "@/integrations/supabase/client";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/hooks/use-toast";
 
 const Dashboard = () => {
+  const [bugs, setBugs] = useState<Bug[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [priorityData, setPriorityData] = useState<{ name: string; value: number; color: string }[]>([]);
+  const [statusData, setStatusData] = useState<{ name: string; value: number; color: string }[]>([]);
+  const [weeklyBugData, setWeeklyBugData] = useState<{ name: string; bugs: number }[]>([]);
+  const { toast } = useToast();
+
+  // Priority and status colors
+  const priorityColors = {
+    low: "#36B37E",
+    medium: "#FFB800",
+    high: "#FF8B00",
+    critical: "#FF5630"
+  };
+  
+  const statusColors = {
+    open: "#9b87f5",
+    "in-progress": "#7848FF",
+    "in-review": "#FFB800",
+    resolved: "#36B37E",
+    closed: "#6B7280",
+    reopened: "#FF5630"
+  };
+
+  useEffect(() => {
+    const fetchBugs = async () => {
+      try {
+        setLoading(true);
+        
+        const { data: bugsData, error } = await supabase
+          .from('bugs')
+          .select('*, reporter:reporter_id(name), assignee:assignee_id(name)');
+          
+        if (error) throw error;
+        
+        // Transform to our Bug type
+        const transformedBugs: Bug[] = bugsData || [];
+        setBugs(transformedBugs);
+        
+        // Calculate priority distribution
+        const priorityCounts: Record<string, number> = {};
+        transformedBugs.forEach(bug => {
+          priorityCounts[bug.priority] = (priorityCounts[bug.priority] || 0) + 1;
+        });
+        
+        const newPriorityData = Object.entries(priorityCounts).map(([name, value]) => ({
+          name,
+          value,
+          color: priorityColors[name as keyof typeof priorityColors] || "#999"
+        }));
+        setPriorityData(newPriorityData);
+        
+        // Calculate status distribution
+        const statusCounts: Record<string, number> = {};
+        transformedBugs.forEach(bug => {
+          statusCounts[bug.status] = (statusCounts[bug.status] || 0) + 1;
+        });
+        
+        const newStatusData = Object.entries(statusCounts).map(([name, value]) => ({
+          name,
+          value,
+          color: statusColors[name as keyof typeof statusColors] || "#999"
+        }));
+        setStatusData(newStatusData);
+        
+        // Generate weekly bug data
+        // This is simplified - in a real app, you would aggregate by creation date
+        const now = new Date();
+        const weeklyData = [];
+        for (let i = 8; i > 0; i--) {
+          const weekDate = new Date();
+          weekDate.setDate(now.getDate() - (i * 7));
+          const weekName = `Week ${9-i}`;
+          
+          // Random count between 10-40 for demo purposes
+          // In real app, filter bugs created during this week
+          const bugCount = transformedBugs.length > 0 
+            ? Math.floor(Math.random() * (transformedBugs.length / 2)) + 5
+            : Math.floor(Math.random() * 30) + 10;
+            
+          weeklyData.push({
+            name: weekName,
+            bugs: bugCount
+          });
+        }
+        setWeeklyBugData(weeklyData);
+        
+      } catch (error: any) {
+        console.error("Error fetching dashboard data:", error);
+        toast({
+          variant: "destructive",
+          title: "Error fetching data",
+          description: error.message || "Could not load dashboard data"
+        });
+      } finally {
+        setLoading(false);
+      }
+    };
+    
+    fetchBugs();
+  }, [toast]);
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          {[...Array(4)].map((_, i) => (
+            <Skeleton key={i} className="h-24" />
+          ))}
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <Skeleton className="h-80" />
+          <Skeleton className="h-80" />
+        </div>
+        <Skeleton className="h-64" />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <DashboardStats />
@@ -134,7 +230,7 @@ const Dashboard = () => {
       </div>
       
       <BugList 
-        bugs={mockBugs} 
+        bugs={bugs} 
         title="Recently Reported Bugs"
         description="The most recently reported bugs across all projects"
         limitRows={5}

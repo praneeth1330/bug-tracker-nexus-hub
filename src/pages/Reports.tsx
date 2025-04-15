@@ -1,34 +1,112 @@
 
+import { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
-import { mockBugs } from '@/types';
+import { supabase } from '@/integrations/supabase/client';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useToast } from '@/hooks/use-toast';
 
 const Reports = () => {
-  // Calculate bug status distribution
-  const statusCounts = mockBugs.reduce((acc, bug) => {
-    acc[bug.status] = (acc[bug.status] || 0) + 1;
-    return acc;
-  }, {} as Record<string, number>);
+  const [statusData, setStatusData] = useState<{ name: string; value: number }[]>([]);
+  const [priorityData, setPriorityData] = useState<{ name: string; value: number }[]>([]);
+  const [loading, setLoading] = useState(true);
+  const { toast } = useToast();
   
-  const statusData = Object.entries(statusCounts).map(([name, value]) => ({
-    name,
-    value,
-  }));
-  
-  // Calculate bug priority distribution
-  const priorityCounts = mockBugs.reduce((acc, bug) => {
-    acc[bug.priority] = (acc[bug.priority] || 0) + 1;
-    return acc;
-  }, {} as Record<string, number>);
-  
-  const priorityData = Object.entries(priorityCounts).map(([name, value]) => ({
-    name,
-    value,
-  }));
-  
-  // Status colors
+  // Colors for the charts
   const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8'];
+
+  useEffect(() => {
+    const fetchBugStats = async () => {
+      try {
+        setLoading(true);
+        
+        // Fetch bugs
+        const { data: bugsData, error } = await supabase
+          .from('bugs')
+          .select('status, priority');
+          
+        if (error) throw error;
+        
+        if (bugsData && bugsData.length) {
+          // Calculate bug status distribution
+          const statusCounts = bugsData.reduce((acc, bug) => {
+            acc[bug.status] = (acc[bug.status] || 0) + 1;
+            return acc;
+          }, {} as Record<string, number>);
+          
+          setStatusData(Object.entries(statusCounts).map(([name, value]) => ({
+            name,
+            value,
+          })));
+          
+          // Calculate bug priority distribution
+          const priorityCounts = bugsData.reduce((acc, bug) => {
+            acc[bug.priority] = (acc[bug.priority] || 0) + 1;
+            return acc;
+          }, {} as Record<string, number>);
+          
+          setPriorityData(Object.entries(priorityCounts).map(([name, value]) => ({
+            name,
+            value,
+          })));
+        } else {
+          // If no data, use placeholder
+          setStatusData([
+            { name: 'Open', value: 5 },
+            { name: 'In Progress', value: 3 },
+            { name: 'Resolved', value: 2 },
+            { name: 'Closed', value: 1 },
+          ]);
+          
+          setPriorityData([
+            { name: 'Low', value: 2 },
+            { name: 'Medium', value: 4 },
+            { name: 'High', value: 3 },
+            { name: 'Critical', value: 2 },
+          ]);
+        }
+      } catch (error: any) {
+        console.error("Error fetching bug statistics:", error);
+        toast({
+          variant: "destructive",
+          title: "Error loading reports",
+          description: error.message || "Could not load report data"
+        });
+        
+        // Use placeholder data on error
+        setStatusData([
+          { name: 'Open', value: 5 },
+          { name: 'In Progress', value: 3 },
+          { name: 'Resolved', value: 2 },
+          { name: 'Closed', value: 1 },
+        ]);
+        
+        setPriorityData([
+          { name: 'Low', value: 2 },
+          { name: 'Medium', value: 4 },
+          { name: 'High', value: 3 },
+          { name: 'Critical', value: 2 },
+        ]);
+      } finally {
+        setLoading(false);
+      }
+    };
+    
+    fetchBugStats();
+  }, [toast]);
+  
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <h2 className="text-3xl font-bold">Reports</h2>
+        <div className="grid gap-6 md:grid-cols-2 mt-6">
+          <Skeleton className="h-80" />
+          <Skeleton className="h-80" />
+        </div>
+      </div>
+    );
+  }
   
   return (
     <div className="space-y-6">

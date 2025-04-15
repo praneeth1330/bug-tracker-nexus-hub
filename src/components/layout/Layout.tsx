@@ -38,7 +38,28 @@ const Layout = ({ children }: LayoutProps) => {
           .single();
           
         if (error) {
-          console.error('Error fetching profile:', error);
+          // If profile doesn't exist, create one
+          if (error.code === 'PGRST116') {
+            const { data: newProfile, error: createError } = await supabase
+              .from('profiles')
+              .insert({
+                id: session.user.id,
+                name: session.user.email?.split('@')[0] || 'User',
+                role: 'developer' // Default role
+              })
+              .select()
+              .single();
+              
+            if (createError) {
+              console.error('Error creating profile:', createError);
+              throw createError;
+            }
+            
+            setUserProfile(newProfile);
+          } else {
+            console.error('Error fetching profile:', error);
+            throw error;
+          }
         } else {
           setUserProfile(profile);
         }
@@ -91,7 +112,7 @@ const Layout = ({ children }: LayoutProps) => {
         "flex-1 flex flex-col transition-all duration-300",
         sidebarCollapsed ? "ml-16" : "ml-64"
       )}>
-        <Header title={pageTitle} />
+        <Header title={pageTitle} userProfile={userProfile} />
         
         <main className="flex-1 p-6 overflow-auto">
           {children || <Outlet />}
