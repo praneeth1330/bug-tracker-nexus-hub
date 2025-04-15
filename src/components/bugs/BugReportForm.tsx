@@ -96,19 +96,22 @@ const BugReportForm = () => {
     setIsSubmitting(true);
     
     try {
+      console.log("Starting bug submission process");
       const { data: { user } } = await supabase.auth.getUser();
       
       if (!user) {
         throw new Error("User not authenticated");
       }
       
-      // Generate a UUID for the bug ID - Supabase expects an ID for this table
+      // Generate a UUID for the bug ID
       const bugId = crypto.randomUUID(); 
+      console.log("Generated bug ID:", bugId);
       
-      const { data, error } = await supabase
+      // Insert the bug
+      const { error: bugError } = await supabase
         .from("bugs")
         .insert({
-          id: bugId, // Add the ID field
+          id: bugId,
           title: values.title,
           description: values.description,
           status: 'open',
@@ -119,90 +122,147 @@ const BugReportForm = () => {
           expected_result: values.expectedResult || null,
           actual_result: values.actualResult || null,
           reporter_id: user.id
-        })
-        .select();
+        });
       
-      if (error) throw error;
+      if (bugError) {
+        console.error("Error inserting bug:", bugError);
+        throw bugError;
+      }
       
-      // We already have the bugId from our generated UUID
+      console.log("Bug inserted successfully with ID:", bugId);
+      
+      // Check if bucket exists and create it if it doesn't
+      const { data: buckets } = await supabase.storage.listBuckets();
+      const bucketExists = buckets?.some(bucket => bucket.name === 'bug_attachments');
+      
+      if (!bucketExists) {
+        console.log("Bucket does not exist, creating it now");
+        const { error: createBucketError } = await supabase.storage.createBucket('bug_attachments', {
+          public: true
+        });
+        
+        if (createBucketError) {
+          console.error("Error creating bucket:", createBucketError);
+          // Continue with bug creation even if bucket creation fails
+          toast({
+            title: "Warning",
+            description: "Bug created but file upload failed: " + createBucketError.message,
+            variant: "destructive",
+          });
+          navigate("/bugs");
+          return;
+        }
+      }
       
       const uploadedAttachments = [];
       
-      for (const file of attachments) {
-        const { data: uploadData, error: uploadError } = await supabase.storage
-          .from("bug_attachments")
-          .upload(`${Date.now()}_${file.name}`, file);
+      // Upload attachments if any
+      if (attachments.length > 0 || screenRecording || annotatedImages.length > 0) {
+        console.log("Uploading attachments");
         
-        if (uploadError) throw uploadError;
+        // Upload regular attachments
+        for (const file of attachments) {
+          try {
+            console.log("Uploading file:", file.name);
+            const filePath = `${bugId}/${Date.now()}_${file.name}`;
+            
+            const { data: uploadData, error: uploadError } = await supabase.storage
+              .from("bug_attachments")
+              .upload(filePath, file);
+            
+            if (uploadError) {
+              console.error("Error uploading file:", uploadError);
+              continue; // Skip this file but continue with others
+            }
+            
+            const { data: publicUrlData } = supabase.storage
+              .from("bug_attachments")
+              .getPublicUrl(filePath);
+            
+            uploadedAttachments.push({
+              name: file.name,
+              url: publicUrlData.publicUrl,
+              type: file.type,
+              size: file.size,
+              bug_id: bugId
+            });
+          } catch (err) {
+            console.error("Error in file upload process:", err);
+          }
+        }
         
-        const { data: publicUrlData } = supabase.storage
-          .from("bug_attachments")
-          .getPublicUrl(uploadData.path);
+        // Upload screen recording if exists
+        if (screenRecording) {
+          try {
+            const filename = `${bugId}/screen_recording_${Date.now()}.webm`;
+            
+            const { data: uploadData, error: uploadError } = await supabase.storage
+              .from("bug_attachments")
+              .upload(filename, screenRecording);
+            
+            if (!uploadError) {
+              const { data: publicUrlData } = supabase.storage
+                .from("bug_attachments")
+                .getPublicUrl(filename);
+              
+              uploadedAttachments.push({
+                name: 'Screen Recording',
+                url: publicUrlData.publicUrl,
+                type: screenRecording.type,
+                size: screenRecording.size,
+                bug_id: bugId
+              });
+            } else {
+              console.error("Error uploading screen recording:", uploadError);
+            }
+          } catch (err) {
+            console.error("Error in screen recording upload:", err);
+          }
+        }
         
-        uploadedAttachments.push({
-          name: file.name,
-          url: publicUrlData.publicUrl,
-          type: file.type,
-          size: file.size
-        });
+        // Upload annotated images if any
+        for (const item of annotatedImages) {
+          try {
+            const blob = await fetch(item.annotatedUrl).then(r => r.blob());
+            const filename = `${bugId}/annotated_${Date.now()}_${item.file.name}`;
+            
+            const { data: uploadData, error: uploadError } = await supabase.storage
+              .from("bug_attachments")
+              .upload(filename, blob);
+            
+            if (!uploadError) {
+              const { data: publicUrlData } = supabase.storage
+                .from("bug_attachments")
+                .getPublicUrl(filename);
+              
+              uploadedAttachments.push({
+                name: `Annotated: ${item.file.name}`,
+                url: publicUrlData.publicUrl,
+                type: blob.type,
+                size: blob.size,
+                bug_id: bugId
+              });
+            } else {
+              console.error("Error uploading annotated image:", uploadError);
+            }
+          } catch (err) {
+            console.error("Error in annotated image upload:", err);
+          }
+        }
       }
       
-      if (screenRecording) {
-        const filename = `screen_recording_${Date.now()}.webm`;
-        const { data: uploadData, error: uploadError } = await supabase.storage
-          .from("bug_attachments")
-          .upload(filename, screenRecording);
-        
-        if (uploadError) throw uploadError;
-        
-        const { data: publicUrlData } = supabase.storage
-          .from("bug_attachments")
-          .getPublicUrl(uploadData.path);
-        
-        uploadedAttachments.push({
-          name: 'Screen Recording',
-          url: publicUrlData.publicUrl,
-          type: screenRecording.type,
-          size: screenRecording.size
-        });
-      }
-      
-      for (const item of annotatedImages) {
-        const blob = await fetch(item.annotatedUrl).then(r => r.blob());
-        const filename = `annotated_${Date.now()}_${item.file.name}`;
-        
-        const { data: uploadData, error: uploadError } = await supabase.storage
-          .from("bug_attachments")
-          .upload(filename, blob);
-          
-        if (uploadError) throw uploadError;
-        
-        const { data: publicUrlData } = supabase.storage
-          .from("bug_attachments")
-          .getPublicUrl(uploadData.path);
-        
-        uploadedAttachments.push({
-          name: `Annotated: ${item.file.name}`,
-          url: publicUrlData.publicUrl,
-          type: blob.type,
-          size: blob.size
-        });
-      }
-      
-      if (uploadedAttachments.length > 0 && bugId) {
-        const attachmentRecords = uploadedAttachments.map(att => ({
-          bug_id: bugId,
-          name: att.name,
-          url: att.url,
-          type: att.type,
-          size: att.size
-        }));
+      // Insert attachment records if any were uploaded
+      if (uploadedAttachments.length > 0) {
+        console.log("Saving attachment records:", uploadedAttachments.length);
         
         const { error: attachmentError } = await supabase
           .from("attachments")
-          .insert(attachmentRecords);
-          
-        if (attachmentError) throw attachmentError;
+          .insert(uploadedAttachments);
+        
+        if (attachmentError) {
+          console.error("Error inserting attachments:", attachmentError);
+          // Don't throw error here, just log it
+        }
       }
       
       toast({
