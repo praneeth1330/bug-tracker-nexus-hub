@@ -79,6 +79,13 @@ interface UserProfile {
   name: string;
 }
 
+const sanitizeFileName = (fileName: string): string => {
+  return fileName
+    .replace(/\s+/g, '_')
+    .replace(/[^\w\-_.]/g, '')
+    .toLowerCase();
+};
+
 export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const { toast } = useToast();
@@ -271,7 +278,8 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
       
       if (values.attachments && values.attachments.length > 0) {
         const uploadPromises = values.attachments.map(async (file) => {
-          const fileName = `${currentUser.id}/${bugId}/${Date.now()}-${file.name}`;
+          const sanitizedFileName = sanitizeFileName(file.name);
+          const fileName = `${currentUser.id}/${bugId}/${Date.now()}-${sanitizedFileName}`;
           
           try {
             console.log("Uploading file:", fileName);
