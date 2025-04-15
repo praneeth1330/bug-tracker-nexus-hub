@@ -173,7 +173,7 @@ const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit = () => {} }) =>
     setStatus('loading');
     
     try {
-      // First insert the bug without an ID - let Supabase generate the ID
+      // First insert the bug - IMPORTANT: We don't specify an ID field
       const { data: bugData, error: bugError } = await supabase
         .from('bugs')
         .insert({
@@ -187,7 +187,7 @@ const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit = () => {} }) =>
           steps_to_reproduce: values.steps_to_reproduce || null,
           expected_result: values.expected_result || null,
           actual_result: values.actual_result || null,
-          reporter_id: currentUser.id,
+          reporter_id: currentUser.id
         })
         .select('id')
         .single();
@@ -198,22 +198,23 @@ const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit = () => {} }) =>
       
       console.log("Bug created successfully:", bugData);
       
-      // Check if storage bucket exists, if not create it
-      const { data: checkBucket } = await supabase
+      // Check if storage bucket exists or create it first
+      const { data: buckets } = await supabase
         .storage
-        .getBucket('bug_attachments');
+        .listBuckets();
         
-      if (!checkBucket) {
-        console.log("Creating bug_attachments bucket");
+      const bucketExists = buckets?.some(bucket => bucket.name === 'bug_attachments');
+      
+      if (!bucketExists) {
         const { error: bucketError } = await supabase
           .storage
           .createBucket('bug_attachments', {
-            public: false,
-            fileSizeLimit: 10485760, // 10MB
+            public: true  // Make it public so we can access the images
           });
           
         if (bucketError) {
           console.error("Error creating bucket:", bucketError);
+          toast.error("Failed to create storage bucket");
         }
       }
       
@@ -269,10 +270,10 @@ const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit = () => {} }) =>
       setTimeout(() => {
         onSubmit();
       }, 1500);
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error submitting bug report:", error);
       setStatus('error');
-      toast.error("Failed to submit bug report. Please try again.");
+      toast.error(`Failed to submit bug report: ${error.message || "Unknown error"}`);
     }
   };
 
