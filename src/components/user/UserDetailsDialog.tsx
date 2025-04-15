@@ -53,7 +53,7 @@ export function UserDetailsDialog({ userId, open, onOpenChange }: UserDetailsPro
     try {
       setLoading(true);
       
-      // Fetch user and profile
+      // Using the get_user_by_id function to fetch user details
       const { data: userData, error: userError } = await supabase
         .rpc('get_user_by_id', { user_id: id });
       

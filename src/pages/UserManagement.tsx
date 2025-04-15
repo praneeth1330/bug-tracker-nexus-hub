@@ -131,12 +131,17 @@ const UserManagement = () => {
     {
       header: "Name",
       accessorKey: "profile.name",
-      cell: (info: any) => {
-        const row = info.row.original as UserWithProfile;
+      cell: (row: any) => {
+        // Add null check before accessing row.original
+        if (!row || !row.row || !row.row.original) {
+          return <div>Loading...</div>;
+        }
+        
+        const userData = row.row.original as UserWithProfile;
         return (
           <div>
-            {row.profile?.name || 'Unknown'}
-            <div className="text-xs text-muted-foreground">{row.email}</div>
+            {userData.profile?.name || 'Unknown'}
+            <div className="text-xs text-muted-foreground">{userData.email}</div>
           </div>
         );
       }
@@ -144,12 +149,17 @@ const UserManagement = () => {
     {
       header: "Role",
       accessorKey: "profile.role",
-      cell: (info: any) => {
-        const row = info.row.original as UserWithProfile;
-        const role = row.profile?.role || 'developer';
+      cell: (row: any) => {
+        // Add null check before accessing row.original
+        if (!row || !row.row || !row.row.original) {
+          return <div>Loading...</div>;
+        }
+        
+        const userData = row.row.original as UserWithProfile;
+        const role = userData.profile?.role || 'developer';
         
         // Don't allow changing own role or if not current user's profile
-        const isCurrentUser = profile?.id === row.id;
+        const isCurrentUser = profile?.id === userData.id;
         
         return (
           <div className="flex items-center gap-2">
@@ -166,7 +176,7 @@ const UserManagement = () => {
               <select 
                 className="text-xs border rounded px-1 py-0.5 ml-2"
                 value={role}
-                onChange={(e) => handleRoleChange(row.id, e.target.value)}
+                onChange={(e) => handleRoleChange(userData.id, e.target.value)}
               >
                 <option value="developer">developer</option>
                 <option value="qa">qa</option>
@@ -181,11 +191,16 @@ const UserManagement = () => {
     {
       header: "Joined",
       accessorKey: "created_at",
-      cell: (info: any) => {
-        const row = info.row.original as UserWithProfile;
+      cell: (row: any) => {
+        // Add null check before accessing row.original
+        if (!row || !row.row || !row.row.original) {
+          return <div>Loading...</div>;
+        }
+        
+        const userData = row.row.original as UserWithProfile;
         return (
           <div className="text-sm">
-            {format(new Date(row.created_at), 'MMM d, yyyy')}
+            {format(new Date(userData.created_at), 'MMM d, yyyy')}
           </div>
         );
       }
@@ -194,13 +209,18 @@ const UserManagement = () => {
       header: "Actions",
       accessorKey: "actions",
       enableSorting: false,
-      cell: (info: any) => {
-        const row = info.row.original as UserWithProfile;
+      cell: (row: any) => {
+        // Add null check before accessing row.original
+        if (!row || !row.row || !row.row.original) {
+          return <div>Loading...</div>;
+        }
+        
+        const userData = row.row.original as UserWithProfile;
         return (
           <Button 
             variant="ghost" 
             size="sm" 
-            onClick={() => handleViewDetails(row.id)}
+            onClick={() => handleViewDetails(userData.id)}
           >
             View Details
           </Button>
