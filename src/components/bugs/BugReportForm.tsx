@@ -1,3 +1,4 @@
+
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
@@ -101,6 +102,7 @@ const BugReportForm = () => {
         throw new Error("User not authenticated");
       }
       
+      // Don't provide an ID - let Supabase generate it
       const { data, error } = await supabase
         .from("bugs")
         .insert({
@@ -462,49 +464,7 @@ const BugReportForm = () => {
               />
             </div>
             
-            <div className="border rounded-md p-4 bg-muted/20">
-              <Label htmlFor="screen-recording" className="font-medium mb-2 block">Screen Recording</Label>
-              <p className="text-sm text-muted-foreground mb-4">
-                Record your screen to demonstrate the bug. This will be attached to your bug report.
-              </p>
-              
-              <div className="flex gap-2">
-                {!isRecording ? (
-                  <Button 
-                    type="button" 
-                    variant="outline" 
-                    onClick={startScreenRecording}
-                    disabled={isRecording}
-                  >
-                    <Video className="h-4 w-4 mr-2" />
-                    Start Screen Recording
-                  </Button>
-                ) : (
-                  <Button 
-                    type="button" 
-                    variant="destructive" 
-                    onClick={stopScreenRecording}
-                  >
-                    <X className="h-4 w-4 mr-2" />
-                    Stop Recording
-                  </Button>
-                )}
-              </div>
-              
-              {screenRecording && (
-                <div className="mt-4">
-                  <p className="text-sm font-medium">Screen Recording:</p>
-                  <div className="mt-2">
-                    <video 
-                      controls 
-                      src={URL.createObjectURL(screenRecording)} 
-                      className="w-full max-h-64 rounded"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-            
+            {/* Use the ScreenRecorder component */}
             <ScreenRecorder 
               onRecordingComplete={handleRecordingComplete} 
             />
