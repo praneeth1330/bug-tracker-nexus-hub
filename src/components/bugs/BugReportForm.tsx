@@ -102,10 +102,13 @@ const BugReportForm = () => {
         throw new Error("User not authenticated");
       }
       
-      // Insert the bug without specifying the id field - Supabase will generate it
+      // Generate a UUID for the bug ID - Supabase expects an ID for this table
+      const bugId = crypto.randomUUID(); 
+      
       const { data, error } = await supabase
         .from("bugs")
         .insert({
+          id: bugId, // Add the ID field
           title: values.title,
           description: values.description,
           status: 'open',
@@ -121,8 +124,7 @@ const BugReportForm = () => {
       
       if (error) throw error;
       
-      const bugId = data?.[0]?.id;
-      if (!bugId) throw new Error("Failed to get bug ID");
+      // We already have the bugId from our generated UUID
       
       const uploadedAttachments = [];
       
