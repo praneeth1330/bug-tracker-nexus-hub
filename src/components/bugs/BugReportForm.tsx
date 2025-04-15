@@ -63,6 +63,16 @@ interface BugReportFormProps {
   onSubmit?: () => void;
 }
 
+interface Project {
+  id: string;
+  name: string;
+}
+
+interface TeamMember {
+  id: string;
+  name: string;
+}
+
 export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const { toast } = useToast();
@@ -70,6 +80,7 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
   const [teams, setTeams] = useState<{ value: string, label: string }[]>([]);
   const [assignees, setAssignees] = useState<{ value: string, label: string }[]>([]);
   const [allUsers, setAllUsers] = useState<{ value: string, label: string }[]>([]);
+  const [projects, setProjects] = useState<{ value: string, label: string }[]>([]);
   
   const form = useForm<BugFormValues>({
     resolver: zodResolver(bugFormSchema),
@@ -80,13 +91,29 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
       priority: BugPriorityValues.MEDIUM,
     },
   });
-
-  // Fixed project options
-  const projects = [
-    { value: 'amorphic', label: 'Amorphic' },
-    { value: 'bi', label: 'BI' },
-    { value: 'idp', label: 'IDP' },
-  ];
+  
+  // Fetch projects from the database
+  useEffect(() => {
+    const fetchProjects = async () => {
+      const { data, error } = await supabase
+        .from('projects')
+        .select('id, name');
+        
+      if (error) {
+        console.error('Error fetching projects:', error);
+        return;
+      }
+      
+      if (data) {
+        setProjects(data.map(project => ({
+          value: project.id,
+          label: project.name
+        })));
+      }
+    };
+    
+    fetchProjects();
+  }, []);
   
   // Fetch teams from the database
   useEffect(() => {
@@ -124,6 +151,12 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
           value: user.id,
           label: user.name
         })));
+        
+        // Initially set assignees to all users
+        setAssignees(data.map(user => ({
+          value: user.id,
+          label: user.name
+        })));
       }
     };
     
@@ -141,25 +174,72 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
         return;
       }
       
-      const { data, error } = await supabase
-        .from('team_members')
-        .select('user_id, profiles:user_id(id, name)')
-        .eq('team_id', selectedTeamId);
+      try {
+        // First, check if we can get the team members through join
+        const { data, error } = await supabase
+          .from('team_members')
+          .select(`
+            user_id,
+            profiles:user_id (id, name)
+          `)
+          .eq('team_id', selectedTeamId);
+          
+        if (error) {
+          console.error('Error fetching team members:', error);
+          throw error;
+        }
         
-      if (error) {
-        console.error('Error fetching team members:', error);
-        setAssignees(allUsers);
-        return;
-      }
-      
-      if (data && data.length > 0) {
-        const teamMembers = data.map(member => ({
-          value: member.profiles.id,
-          label: member.profiles.name
-        }));
-        
-        setAssignees(teamMembers);
-      } else {
+        if (data && data.length > 0) {
+          // Filter out any entries with null or invalid profiles
+          const validTeamMembers = data.filter(member => member.profiles && member.profiles.id && member.profiles.name);
+          
+          const teamMembers = validTeamMembers.map(member => ({
+            value: member.profiles.id,
+            label: member.profiles.name
+          }));
+          
+          setAssignees(teamMembers.length > 0 ? teamMembers : allUsers);
+        } else {
+          // Fallback approach: get user IDs from team_members, then get profiles separately
+          const { data: memberData, error: memberError } = await supabase
+            .from('team_members')
+            .select('user_id')
+            .eq('team_id', selectedTeamId);
+            
+          if (memberError) {
+            console.error('Error fetching team member IDs:', memberError);
+            setAssignees(allUsers);
+            return;
+          }
+          
+          if (memberData && memberData.length > 0) {
+            const userIds = memberData.map(member => member.user_id);
+            
+            const { data: profilesData, error: profilesError } = await supabase
+              .from('profiles')
+              .select('id, name')
+              .in('id', userIds);
+              
+            if (profilesError) {
+              console.error('Error fetching team member profiles:', profilesError);
+              setAssignees(allUsers);
+              return;
+            }
+            
+            if (profilesData && profilesData.length > 0) {
+              setAssignees(profilesData.map(profile => ({
+                value: profile.id,
+                label: profile.name
+              })));
+            } else {
+              setAssignees(allUsers);
+            }
+          } else {
+            setAssignees(allUsers);
+          }
+        }
+      } catch (e) {
+        console.error('Error in team member fetch process:', e);
         setAssignees(allUsers);
       }
     };

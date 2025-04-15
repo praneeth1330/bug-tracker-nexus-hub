@@ -68,7 +68,7 @@ const UserManagement = () => {
         
         // Fetch users from auth schema via admin RPC
         const { data: userData, error: userError } = await supabase
-          .rpc('get_users') as { data: any[] | null, error: any };
+          .rpc('get_users');
           
         if (userError) {
           // Fallback to just showing profiles if the RPC isn't available
