@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/data-table";
@@ -112,19 +111,46 @@ const UserManagement = () => {
         })
       );
       
-      // CRITICAL FIX: Use update with single() for direct update confirmation rather than select()
-      // This ensures we get back the updated record directly
-      const { data: updatedProfile, error } = await supabase
-        .from('profiles')
-        .update({ role: newRole })
-        .eq('id', userId)
-        .select()
-        .single();
+      // Use proper error handling with try/catch
+      try {
+        // Update the role with proper error handling
+        const { data: updatedProfile, error } = await supabase
+          .from('profiles')
+          .update({ role: newRole })
+          .eq('id', userId)
+          .select()
+          .single();
+          
+        console.log("Update response:", { updatedProfile, error });
+          
+        if (error) {
+          throw error; // This will be caught by our catch block below
+        }
         
-      console.log("Update response:", { updatedProfile, error });
-        
-      if (error) {
-        console.error('Error updating role:', error);
+        // Confirm the successful update
+        if (updatedProfile) {
+          console.log("Successfully updated profile:", updatedProfile);
+          
+          // Update the UI with the confirmed profile from the server
+          setUsers(prevUsers => 
+            prevUsers.map(user => {
+              if (user.id === userId) {
+                return { 
+                  ...user, 
+                  profile: updatedProfile
+                };
+              }
+              return user;
+            })
+          );
+          
+          toast.success(`User role successfully updated to ${newRole}`);
+        } else {
+          // This case should not occur with single(), but handle it just in case
+          throw new Error('No profile data returned after update');
+        }
+      } catch (error) {
+        console.error('Error during profile update:', error);
         toast.error('Failed to update user role in database');
         
         // Revert the optimistic update on error
@@ -139,33 +165,9 @@ const UserManagement = () => {
             return user;
           })
         );
-        return;
-      }
-      
-      // If we successfully got an updated profile, confirm the update in the UI and show success toast
-      if (updatedProfile) {
-        console.log("Successfully updated profile:", updatedProfile);
-        
-        // Update the UI with the confirmed profile from the server
-        setUsers(prevUsers => 
-          prevUsers.map(user => {
-            if (user.id === userId) {
-              return { 
-                ...user, 
-                profile: updatedProfile
-              };
-            }
-            return user;
-          })
-        );
-        
-        toast.success(`User role successfully updated to ${newRole}`);
-      } else {
-        console.warn('No updated profile returned from Supabase');
-        toast.error('Update may not have been saved correctly');
       }
     } catch (err) {
-      console.error('Error changing role:', err);
+      console.error('Error in role change process:', err);
       toast.error('Failed to change user role');
     }
   };
