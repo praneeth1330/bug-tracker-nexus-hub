@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -255,8 +254,7 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
       
       console.log("Creating bug with ID:", bugId);
       
-      // First insert the bug record
-      const { error: bugError } = await supabase
+      const { data: bugData, error: bugError } = await supabase
         .from('bugs')
         .insert({
           id: bugId,
@@ -272,32 +270,24 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
           expected_result: values.expected_result || null,
           actual_result: values.actual_result || null,
           reporter_id: currentUser.id
-        });
+        })
+        .select('id')
+        .single();
         
       if (bugError) {
         console.error("Error creating bug:", bugError);
         throw bugError;
       }
       
-      // Verify that the bug was actually created
-      const { data: verifyBug, error: verifyError } = await supabase
-        .from('bugs')
-        .select('id')
-        .eq('id', bugId)
-        .single();
-        
-      if (verifyError || !verifyBug) {
-        console.error("Error verifying bug creation:", verifyError);
-        throw new Error("Failed to verify bug creation. Please try again.");
+      console.log("Bug created successfully, returned data:", bugData);
+      
+      if (!bugData) {
+        throw new Error("Failed to create bug: No data returned");
       }
       
-      console.log("Bug created and verified successfully:", bugId);
-      
-      // Process file attachments if any
       if (values.attachments && values.attachments.length > 0) {
         console.log(`Processing ${values.attachments.length} attachments`);
         
-        // Process attachments sequentially to avoid race conditions
         for (const file of values.attachments) {
           try {
             const originalName = file.name;
@@ -306,7 +296,7 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
             
             console.log("Uploading file:", fileName);
             
-            const { error: uploadError } = await supabase.storage
+            const { data: uploadData, error: uploadError } = await supabase.storage
               .from('bug_attachments')
               .upload(fileName, file, {
                 cacheControl: '3600',
@@ -320,7 +310,7 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
                 title: "Upload Failed",
                 description: `Failed to upload ${originalName}: ${uploadError.message}`
               });
-              continue; // Skip to next file instead of aborting the whole process
+              continue;
             }
             
             const { data: { publicUrl } } = supabase.storage
@@ -329,19 +319,15 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
               
             console.log("File uploaded successfully, saving attachment metadata");
               
-            const attachmentData = {
-              bug_id: bugId,
-              name: originalName,
-              url: publicUrl,
-              type: file.type,
-              size: file.size
-            };
-            
-            console.log("Attachment data to insert:", attachmentData);
-              
             const { error: attachmentError } = await supabase
               .from('attachments')
-              .insert(attachmentData);
+              .insert({
+                bug_id: bugId,
+                name: originalName,
+                url: publicUrl,
+                type: file.type,
+                size: file.size
+              });
               
             if (attachmentError) {
               console.error("Attachment metadata error:", attachmentError);
@@ -360,7 +346,7 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
               title: "Upload Failed",
               description: `Failed to process an attachment: ${(error as Error).message}`
             });
-            // Continue with next file instead of stopping the whole process
+            continue;
           }
         }
       }
