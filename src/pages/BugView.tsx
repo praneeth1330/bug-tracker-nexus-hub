@@ -38,6 +38,13 @@ import {
   Download,
   XCircle,
   File,
+  FileText,
+  FileImage,
+  FileAudio,
+  FileVideo,
+  FilePdf,
+  FileArchive,
+  FileCode,
   Activity
 } from 'lucide-react';
 import { toast } from "sonner";
@@ -794,8 +801,48 @@ const BugView = () => {
   };
 
   const getFileIcon = (type: string) => {
-    if (type.startsWith('image/')) return <img src="/placeholder.svg" alt="Attachment" className="w-full h-full object-cover" />;
+    if (type.startsWith('image/')) return <FileImage className="h-10 w-10 text-blue-500" />;
+    if (type.startsWith('video/')) return <FileVideo className="h-10 w-10 text-purple-500" />;
+    if (type.startsWith('audio/')) return <FileAudio className="h-10 w-10 text-green-500" />;
+    if (type.includes('pdf')) return <FilePdf className="h-10 w-10 text-red-500" />;
+    if (type.includes('zip') || type.includes('rar') || type.includes('tar') || type.includes('gzip')) 
+      return <FileArchive className="h-10 w-10 text-yellow-500" />;
+    if (type.includes('javascript') || type.includes('typescript') || type.includes('html') || type.includes('css'))
+      return <FileCode className="h-10 w-10 text-gray-500" />;
+    if (type.startsWith('text/')) return <FileText className="h-10 w-10 text-muted-foreground" />;
     return <File className="h-10 w-10 text-muted-foreground" />;
+  };
+
+  const renderAttachmentContent = (attachment: Attachment) => {
+    if (attachment.type.startsWith('image/')) {
+      return (
+        <div className="h-32 flex items-center justify-center bg-muted rounded overflow-hidden">
+          <img 
+            src={attachment.url} 
+            alt={attachment.name} 
+            className="h-full w-full object-contain" 
+          />
+        </div>
+      );
+    } else if (attachment.type.startsWith('video/')) {
+      return (
+        <div className="h-32 flex items-center justify-center bg-muted rounded overflow-hidden">
+          <video 
+            src={attachment.url} 
+            controls 
+            className="h-full w-full object-contain"
+          >
+            Your browser does not support the video tag.
+          </video>
+        </div>
+      );
+    } else {
+      return (
+        <div className="h-20 flex items-center justify-center bg-muted rounded">
+          {getFileIcon(attachment.type)}
+        </div>
+      );
+    }
   };
 
   if (bugLoading) {
@@ -979,7 +1026,7 @@ const BugView = () => {
                             key={attachment.id} 
                             className="border rounded-md p-3 flex flex-col gap-2 relative group"
                           >
-                            <div className="absolute opacity-0 group-hover:opacity-100 top-2 right-2 transition-opacity bg-white/80 dark:bg-gray-800/80 rounded-md">
+                            <div className="absolute opacity-0 group-hover:opacity-100 top-2 right-2 transition-opacity bg-white/80 dark:bg-gray-800/80 rounded-md z-10">
                               <button 
                                 className="p-1 text-red-500 hover:text-red-700" 
                                 onClick={() => handleDeleteAttachment(attachment.id)}
@@ -988,9 +1035,9 @@ const BugView = () => {
                                 <XCircle className="h-5 w-5" />
                               </button>
                             </div>
-                            <div className="h-20 flex items-center justify-center bg-muted rounded">
-                              {getFileIcon(attachment.type)}
-                            </div>
+                            
+                            {renderAttachmentContent(attachment)}
+                            
                             <div className="flex flex-col gap-1">
                               <p className="text-sm font-medium truncate" title={attachment.name}>
                                 {attachment.name}
