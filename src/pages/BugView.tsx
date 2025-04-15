@@ -770,34 +770,6 @@ const BugView = () => {
                           </DialogFooter>
                         </DialogContent>
                       </Dialog>
-                      
-                      <Dialog open={uploadDialogOpen} onOpenChange={setUploadDialogOpen}>
-                        <DialogTrigger asChild>
-                          <Button variant="outline" size="sm">
-                            <Upload className="h-4 w-4 mr-1" /> Upload File
-                          </Button>
-                        </DialogTrigger>
-                        <DialogContent>
-                          <DialogHeader>
-                            <DialogTitle>Upload Attachment</DialogTitle>
-                            <DialogDescription>
-                              Add screenshots or files that help explain the bug.
-                            </DialogDescription>
-                          </DialogHeader>
-                          <div className="py-4">
-                            <FileInput onChange={setFiles} />
-                          </div>
-                          <DialogFooter>
-                            <Button variant="outline" onClick={() => setUploadDialogOpen(false)}>Cancel</Button>
-                            <Button 
-                              onClick={handleFileUpload} 
-                              disabled={!files || files.length === 0}
-                            >
-                              Upload
-                            </Button>
-                          </DialogFooter>
-                        </DialogContent>
-                      </Dialog>
                     </div>
                   </div>
                 </TabsContent>
@@ -923,7 +895,7 @@ const BugView = () => {
                         <p className="text-sm">{comment.content}</p>
 
                         <div className="flex flex-wrap gap-2">
-                          {Array.from(commentFiles).map((file, index) => (
+                          {commentFiles && Array.from(commentFiles).map((file, index) => (
                             <div key={index} className="text-xs bg-muted px-2 py-1 rounded">
                               {file.name}
                             </div>
