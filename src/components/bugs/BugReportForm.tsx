@@ -253,8 +253,10 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
       const timestamp = new Date().getTime();
       const bugId = `BUG-${timestamp.toString().slice(-6)}`;
       
+      console.log("Creating bug with ID:", bugId);
+      
       // First insert the bug record
-      const { error: bugError, data: bugData } = await supabase
+      const { error: bugError } = await supabase
         .from('bugs')
         .insert({
           id: bugId,
@@ -270,26 +272,41 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
           expected_result: values.expected_result || null,
           actual_result: values.actual_result || null,
           reporter_id: currentUser.id
-        })
-        .select();
+        });
         
       if (bugError) {
+        console.error("Error creating bug:", bugError);
         throw bugError;
       }
       
-      console.log("Bug created successfully:", bugId);
+      // Verify that the bug was actually created
+      const { data: verifyBug, error: verifyError } = await supabase
+        .from('bugs')
+        .select('id')
+        .eq('id', bugId)
+        .single();
+        
+      if (verifyError || !verifyBug) {
+        console.error("Error verifying bug creation:", verifyError);
+        throw new Error("Failed to verify bug creation. Please try again.");
+      }
+      
+      console.log("Bug created and verified successfully:", bugId);
       
       // Process file attachments if any
       if (values.attachments && values.attachments.length > 0) {
-        const uploadPromises = values.attachments.map(async (file) => {
-          const originalName = file.name;
-          const sanitizedFileName = sanitizeFileName(file.name);
-          const fileName = `${currentUser.id}/${bugId}/${Date.now()}-${sanitizedFileName}`;
-          
+        console.log(`Processing ${values.attachments.length} attachments`);
+        
+        // Process attachments sequentially to avoid race conditions
+        for (const file of values.attachments) {
           try {
+            const originalName = file.name;
+            const sanitizedFileName = sanitizeFileName(file.name);
+            const fileName = `${currentUser.id}/${bugId}/${Date.now()}-${sanitizedFileName}`;
+            
             console.log("Uploading file:", fileName);
             
-            const { error: uploadError, data: uploadData } = await supabase.storage
+            const { error: uploadError } = await supabase.storage
               .from('bug_attachments')
               .upload(fileName, file, {
                 cacheControl: '3600',
@@ -298,7 +315,12 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
               
             if (uploadError) {
               console.error("Upload error:", uploadError);
-              throw uploadError;
+              toast({
+                variant: "destructive",
+                title: "Upload Failed",
+                description: `Failed to upload ${originalName}: ${uploadError.message}`
+              });
+              continue; // Skip to next file instead of aborting the whole process
             }
             
             const { data: { publicUrl } } = supabase.storage
@@ -323,40 +345,23 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
               
             if (attachmentError) {
               console.error("Attachment metadata error:", attachmentError);
-              throw attachmentError;
+              toast({
+                variant: "destructive",
+                title: "Metadata Error",
+                description: `Failed to save metadata for ${originalName}: ${attachmentError.message}`
+              });
+            } else {
+              console.log("Attachment metadata saved successfully");
             }
-            
-            console.log("Attachment metadata saved successfully");
-            return publicUrl;
           } catch (error) {
             console.error("Error in upload process:", error);
             toast({
               variant: "destructive",
               title: "Upload Failed",
-              description: `Failed to upload ${originalName}: ${(error as Error).message}`
+              description: `Failed to process an attachment: ${(error as Error).message}`
             });
-            return null;
+            // Continue with next file instead of stopping the whole process
           }
-        });
-        
-        try {
-          const uploadResults = await Promise.all(uploadPromises);
-          const failedUploads = uploadResults.filter(result => result === null);
-          
-          if (failedUploads.length > 0) {
-            toast({
-              variant: "destructive",
-              title: "Some uploads failed",
-              description: `${failedUploads.length} out of ${uploadResults.length} attachments could not be uploaded.`
-            });
-          }
-        } catch (uploadError) {
-          console.error("Error in upload promises:", uploadError);
-          toast({
-            variant: "destructive",
-            title: "Upload Error",
-            description: "An error occurred while processing attachments."
-          });
         }
       }
       
