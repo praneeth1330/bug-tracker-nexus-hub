@@ -1,8 +1,8 @@
-
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useUser } from '@/hooks/use-user';
 import { Tables } from '@/integrations/supabase/types';
+import { format, formatDistanceToNow } from 'date-fns';
 
 // Define a type for notifications
 export type NotificationType = 'bug_assigned' | 'bug_resolved' | 'bug_updated' | 'bug_comment' | 'system';
@@ -16,6 +16,20 @@ export const useNotifications = () => {
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const { user } = useUser();
+  
+  // Format time for notifications
+  const formatTime = (timestamp: string) => {
+    const date = new Date(timestamp);
+    const now = new Date();
+    
+    // If it's today, show relative time
+    if (date.toDateString() === now.toDateString()) {
+      return formatDistanceToNow(date, { addSuffix: true });
+    }
+    
+    // Otherwise show the date
+    return format(date, 'MMM d, yyyy');
+  };
   
   // Fetch notifications when user is available
   useEffect(() => {
@@ -73,7 +87,7 @@ export const useNotifications = () => {
           const newNotification = {
             ...payload.new,
             type: payload.new.type as NotificationType
-          };
+          } as Notification;
           
           setNotifications(current => [newNotification, ...current]);
           setUnreadCount(count => count + 1);
@@ -163,6 +177,7 @@ export const useNotifications = () => {
     unreadCount,
     loading,
     markAsRead,
-    markAllAsRead
+    markAllAsRead,
+    formatTime
   };
 };

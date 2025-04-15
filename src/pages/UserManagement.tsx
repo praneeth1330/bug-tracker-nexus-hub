@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/data-table";
@@ -81,6 +80,24 @@ const UserManagement = () => {
   
   const handleRoleChange = async (userId: string, newRole: string) => {
     try {
+      console.log(`Starting role update for user ${userId} to ${newRole}`);
+      
+      // Get the current user before making changes for potential rollback
+      const { data: currentProfile, error: fetchError } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', userId)
+        .single();
+        
+      if (fetchError) {
+        console.error('Error fetching current profile:', fetchError);
+        toast.error('Failed to update user role - could not fetch current state');
+        return;
+      }
+      
+      const oldRole = currentProfile.role;
+      console.log(`Current role: ${oldRole}, new role: ${newRole}`);
+      
       // Start with optimistic UI update
       setUsers(prevUsers => 
         prevUsers.map(user => {
@@ -93,59 +110,40 @@ const UserManagement = () => {
           return user;
         })
       );
-
-      console.log(`Updating user ${userId} role to ${newRole}`);
       
-      // Perform the Supabase update with additional logging
+      // Perform the actual update in Supabase - use .single() to get the updated record
       const { data, error } = await supabase
         .from('profiles')
         .update({ role: newRole })
         .eq('id', userId)
         .select();
-      
+        
       console.log("Update response:", { data, error });
         
       if (error) {
         console.error('Error updating role:', error);
-        toast.error('Failed to update user role');
+        toast.error('Failed to update user role in database');
         
         // Revert the optimistic update on error
-        const { data: currentProfile } = await supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', userId)
-          .single();
-          
-        if (currentProfile) {
-          setUsers(prevUsers => 
-            prevUsers.map(user => {
-              if (user.id === userId) {
-                return { ...user, profile: currentProfile };
-              }
-              return user;
-            })
-          );
-        }
-        
-        return;
-      }
-      
-      if (data && data.length > 0) {
-        // Confirm the update with the actual server data
         setUsers(prevUsers => 
           prevUsers.map(user => {
-            if (user.id === userId) {
+            if (user.id === userId && user.profile) {
               return { 
                 ...user, 
-                profile: data[0]
+                profile: { ...user.profile, role: oldRole } 
               };
             }
             return user;
           })
         );
+        return;
+      }
+      
+      if (data && data.length > 0) {
         toast.success(`User role updated to ${newRole}`);
       } else {
-        toast.error('Role updated but no data returned');
+        console.warn('Role updated but no data returned');
+        toast.error('Update may not have been saved correctly');
       }
     } catch (err) {
       console.error('Error changing role:', err);
