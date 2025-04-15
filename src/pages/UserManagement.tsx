@@ -11,7 +11,8 @@ import { Tables } from '@/integrations/supabase/types';
 import { useUser } from '@/hooks/use-user';
 import { Loader2, UserPlus } from 'lucide-react';
 
-type UserWithEmail = {
+// Define a type for the user data
+type UserWithProfile = {
   id: string;
   email: string;
   created_at: string;
@@ -19,7 +20,7 @@ type UserWithEmail = {
 }
 
 const UserManagement = () => {
-  const [users, setUsers] = useState<UserWithEmail[]>([]);
+  const [users, setUsers] = useState<UserWithProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const { profile } = useUser();
   
@@ -28,6 +29,7 @@ const UserManagement = () => {
       try {
         setLoading(true);
         
+        // Fetch users via RPC function
         const { data, error } = await supabase.rpc('get_users');
         
         if (error) {
@@ -50,7 +52,7 @@ const UserManagement = () => {
           }
           
           // Combine users with their profiles
-          const usersWithProfiles = data.map(user => {
+          const usersWithProfiles: UserWithProfile[] = data.map(user => {
             const userProfile = profiles?.find(profile => profile.id === user.id);
             return {
               ...user,
@@ -90,7 +92,13 @@ const UserManagement = () => {
       setUsers(prevUsers => 
         prevUsers.map(user => 
           user.id === userId 
-            ? { ...user, profile: { ...user.profile, role: newRole } as Tables<'profiles'> } 
+            ? { 
+                ...user, 
+                profile: { 
+                  ...(user.profile || {}), 
+                  role: newRole 
+                } 
+              } 
             : user
         )
       );
@@ -106,7 +114,7 @@ const UserManagement = () => {
     {
       header: "Name",
       accessorKey: "profile.name",
-      cell: (row: { profile?: Tables<'profiles'>, email: string }) => (
+      cell: (row: UserWithProfile) => (
         <div>
           {row.profile?.name || 'Unknown'}
           <div className="text-xs text-muted-foreground">{row.email}</div>
@@ -116,7 +124,7 @@ const UserManagement = () => {
     {
       header: "Role",
       accessorKey: "profile.role",
-      cell: (row: { profile?: Tables<'profiles'>, id: string }) => {
+      cell: (row: UserWithProfile) => {
         const role = row.profile?.role || 'developer';
         
         // Don't allow changing own role or if not current user's profile
@@ -152,7 +160,7 @@ const UserManagement = () => {
     {
       header: "Joined",
       accessorKey: "created_at",
-      cell: (row: { created_at: string }) => (
+      cell: (row: UserWithProfile) => (
         <div className="text-sm">
           {format(new Date(row.created_at), 'MMM d, yyyy')}
         </div>
@@ -162,7 +170,7 @@ const UserManagement = () => {
       header: "Actions",
       accessorKey: "actions",
       enableSorting: false,
-      cell: (row: { id: string }) => (
+      cell: () => (
         <Button variant="ghost" size="sm" disabled>View Details</Button>
       )
     }
