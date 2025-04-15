@@ -54,27 +54,32 @@ const fetchBugs = async (): Promise<Bug[]> => {
       status: bug.status as BugStatus,
       priority: bug.priority as BugPriority,
       projectId: bug.project_id || "",
-      project: bug.project_id ? projectsMap.get(bug.project_id) || { 
-        id: bug.project_id, 
-        name: "Unknown Project", 
+      project: bug.project_id ? {
+        id: bug.project_id,
+        name: projectsMap.get(bug.project_id)?.name || "Unknown Project",
+        description: projectsMap.get(bug.project_id)?.description || "",
+        teams: [] // Add empty teams array to match Bug type
+      } : { 
+        id: "", 
+        name: "No Project", 
         description: "", 
         teams: [] 
-      } : { id: "", name: "No Project", description: "", teams: [] },
-      moduleId: bug.module_id,
-      module: bug.module_id,
+      },
+      moduleId: bug.module_id || "",
+      module: bug.module_id || "",
       environment: bug.environment || "",
       stepsToReproduce: bug.steps_to_reproduce || "",
       expectedResult: bug.expected_result || "",
       actualResult: bug.actual_result || "",
-      reporterId: bug.reporter_id,
+      reporterId: bug.reporter_id || "",
       reporter: profilesMap.get(bug.reporter_id) ? {
         id: bug.reporter_id,
         name: profilesMap.get(bug.reporter_id)?.name || "Unknown User",
         email: "", // Not provided in profiles table
         role: profilesMap.get(bug.reporter_id)?.role || "developer",
         avatar: profilesMap.get(bug.reporter_id)?.avatar || undefined
-      } : { id: bug.reporter_id, name: "Unknown User", email: "", role: "developer" },
-      assigneeId: bug.assignee_id,
+      } : { id: bug.reporter_id || "", name: "Unknown User", email: "", role: "developer" },
+      assigneeId: bug.assignee_id || "",
       assignee: bug.assignee_id && profilesMap.get(bug.assignee_id) ? {
         id: bug.assignee_id,
         name: profilesMap.get(bug.assignee_id)?.name || "Unknown User",
@@ -82,7 +87,7 @@ const fetchBugs = async (): Promise<Bug[]> => {
         role: profilesMap.get(bug.assignee_id)?.role || "developer",
         avatar: profilesMap.get(bug.assignee_id)?.avatar || undefined
       } : undefined,
-      teamId: bug.team_id,
+      teamId: bug.team_id || "",
       createdAt: bug.created_at || new Date().toISOString(),
       updatedAt: bug.updated_at || new Date().toISOString(),
     }));

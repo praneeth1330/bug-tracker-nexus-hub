@@ -38,7 +38,28 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { currentUser } from '@/types';
+
+// Define the real current user by fetching the user session
+// This will store the actual authenticated user ID
+const getCurrentUser = async () => {
+  const { data } = await supabase.auth.getSession();
+  if (data.session) {
+    const { data: profileData } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', data.session.user.id)
+      .single();
+      
+    return {
+      id: data.session.user.id,
+      name: profileData?.name || 'User',
+      role: profileData?.role || 'developer',
+      email: data.session.user.email || '',
+      avatar: profileData?.avatar
+    };
+  }
+  return null;
+};
 
 interface BugComment {
   id: string;
@@ -61,6 +82,34 @@ const BugView = () => {
   const [comment, setComment] = useState('');
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const queryClient = useQueryClient();
+  const [currentUser, setCurrentUser] = useState<{
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+    avatar?: string;
+  } | null>(null);
+
+  // Fetch current user when component mounts
+  useEffect(() => {
+    const fetchUser = async () => {
+      try {
+        const user = await getCurrentUser();
+        if (user) {
+          setCurrentUser(user);
+        } else {
+          // Handle case where user is not authenticated
+          toast.error('You must be logged in to view this page');
+          navigate('/auth');
+        }
+      } catch (error) {
+        console.error('Error fetching user:', error);
+        toast.error('Error fetching user profile');
+      }
+    };
+    
+    fetchUser();
+  }, [navigate]);
 
   // Status colors
   const statusColors = {
@@ -206,11 +255,15 @@ const BugView = () => {
   // Add comment mutation
   const addCommentMutation = useMutation({
     mutationFn: async (commentContent: string) => {
+      if (!currentUser) {
+        throw new Error('You must be logged in to add comments');
+      }
+      
       const { data, error } = await supabase
         .from('bug_comments')
         .insert({
           bug_id: bugId as string,
-          user_id: currentUser.id,
+          user_id: currentUser.id, // Use the current authenticated user's ID
           content: commentContent
         })
         .select();
@@ -252,10 +305,14 @@ const BugView = () => {
   // Assign to me mutation
   const assignToMeMutation = useMutation({
     mutationFn: async () => {
+      if (!currentUser) {
+        throw new Error('You must be logged in to assign bugs');
+      }
+      
       const { data, error } = await supabase
         .from('bugs')
         .update({ 
-          assignee_id: currentUser.id,
+          assignee_id: currentUser.id, // Use the current authenticated user's ID
           updated_at: new Date().toISOString() 
         })
         .eq('id', bugId as string)
@@ -391,9 +448,11 @@ const BugView = () => {
     );
   }
 
-  const canDelete = currentUser.role === 'admin' || 
-                     currentUser.role === 'lead' || 
-                     currentUser.id === bug.reporter_id;
+  const canDelete = currentUser && (
+    currentUser.role === 'admin' || 
+    currentUser.role === 'lead' || 
+    currentUser.id === bug.reporter_id
+  );
 
   return (
     <div className="space-y-6">
@@ -490,10 +549,13 @@ const BugView = () => {
                   {comments.map((comment: BugComment) => (
                     <div key={comment.id} className="flex gap-4">
                       <Avatar className="h-10 w-10">
-                        <AvatarImage src={comment.user?.avatar || ''} alt={comment.user?.name || 'User'} />
-                        <AvatarFallback>
-                          {comment.user?.name?.charAt(0) || 'U'}
-                        </AvatarFallback>
+                        {comment.user?.avatar ? (
+                          <AvatarImage src={comment.user?.avatar} alt={comment.user?.name || 'User'} />
+                        ) : (
+                          <AvatarFallback>
+                            {comment.user?.name?.charAt(0) || 'U'}
+                          </AvatarFallback>
+                        )}
                       </Avatar>
                       <div className="flex-1 space-y-1">
                         <div className="flex items-center justify-between">
@@ -528,7 +590,10 @@ const BugView = () => {
                   <Button type="button" variant="ghost" size="sm">
                     <PaperclipIcon className="h-4 w-4 mr-1" /> Attach
                   </Button>
-                  <Button type="submit" disabled={!comment.trim()}>
+                  <Button 
+                    type="submit" 
+                    disabled={!comment.trim() || !currentUser}
+                  >
                     <MessageSquare className="h-4 w-4 mr-1" /> Comment
                   </Button>
                 </div>
@@ -548,8 +613,11 @@ const BugView = () => {
                   <p className="text-sm font-medium">Reporter</p>
                   <div className="flex items-center gap-2 mt-1">
                     <Avatar className="h-6 w-6">
-                      <AvatarImage src={bug.reporter?.avatar || ''} alt={bug.reporter?.name || 'Reporter'} />
-                      <AvatarFallback>{bug.reporter?.name?.charAt(0) || 'R'}</AvatarFallback>
+                      {bug.reporter?.avatar ? (
+                        <AvatarImage src={bug.reporter?.avatar} alt={bug.reporter?.name || 'Reporter'} />
+                      ) : (
+                        <AvatarFallback>{bug.reporter?.name?.charAt(0) || 'R'}</AvatarFallback>
+                      )}
                     </Avatar>
                     <span className="text-sm">{bug.reporter?.name || 'Unknown'}</span>
                   </div>
@@ -563,8 +631,11 @@ const BugView = () => {
                     {bug.assignee ? (
                       <>
                         <Avatar className="h-6 w-6">
-                          <AvatarImage src={bug.assignee?.avatar || ''} alt={bug.assignee?.name || 'Assignee'} />
-                          <AvatarFallback>{bug.assignee?.name?.charAt(0) || 'A'}</AvatarFallback>
+                          {bug.assignee?.avatar ? (
+                            <AvatarImage src={bug.assignee?.avatar} alt={bug.assignee?.name || 'Assignee'} />
+                          ) : (
+                            <AvatarFallback>{bug.assignee?.name?.charAt(0) || 'A'}</AvatarFallback>
+                          )}
                         </Avatar>
                         <span className="text-sm">{bug.assignee?.name}</span>
                       </>
@@ -589,7 +660,7 @@ const BugView = () => {
                 className="w-full" 
                 variant="outline"
                 onClick={handleAssignToMe}
-                disabled={bug.assignee_id === currentUser.id}
+                disabled={!currentUser || (bug.assignee_id === currentUser?.id)}
               >
                 Assign to me
               </Button>

@@ -1,19 +1,20 @@
-
-import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { useToast } from "@/hooks/use-toast";
-import { Bug, Upload, Video, ArrowUp, X, Check } from "lucide-react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Button } from "@/components/ui/button";
+import React, { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import * as z from 'zod';
+import { useNavigate } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
+import { 
+  Form, 
+  FormControl, 
+  FormDescription, 
+  FormField, 
+  FormItem, 
+  FormLabel, 
+  FormMessage 
+} from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
   SelectContent,
@@ -21,70 +22,52 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Form,
-  FormControl,
-  FormDescription,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
-import * as z from "zod";
-import { supabase } from "@/integrations/supabase/client";
-import ImageAnnotator from "./ImageAnnotator";
-import ScreenRecorder from "./ScreenRecorder";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { 
+  Alert,
+  AlertDescription, 
+  AlertTitle 
+} from '@/components/ui/alert';
+import { toast } from "sonner";
+import { supabase } from '@/integrations/supabase/client';
+import { useQuery } from '@tanstack/react-query';
+import { Alert as AlertIcon } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
-const bugPriorityOptions = ["low", "medium", "high", "critical"] as const;
-
-const formSchema = z.object({
-  title: z.string().min(5, {
-    message: "Title must be at least 5 characters.",
+const FormSchema = z.object({
+  title: z.string().min(2, {
+    message: "Title must be at least 2 characters.",
   }),
   description: z.string().min(10, {
     message: "Description must be at least 10 characters.",
   }),
-  priority: z.enum(bugPriorityOptions),
-  project_id: z.string(),
+  priority: z.enum(["low", "medium", "high", "critical"]),
+  status: z.enum(["open", "in-progress", "resolved", "closed"]),
+  projectId: z.string().uuid({ message: "Please select a project." }),
+  moduleId: z.string().optional(),
   environment: z.string().optional(),
   stepsToReproduce: z.string().optional(),
   expectedResult: z.string().optional(),
   actualResult: z.string().optional(),
 });
 
-const projectOptions = [
-  { id: "00000000-0000-0000-0000-000000000001", name: "Amorphic" },
-  { id: "00000000-0000-0000-0000-000000000002", name: "IDP" },
-  { id: "00000000-0000-0000-0000-000000000003", name: "BI" }
-];
+interface BugReportFormProps {
+  onSubmit: () => void;
+}
 
-const environmentOptions = [
-  { id: "dev", name: "dev" },
-  { id: "dev1", name: "dev1" },
-  { id: "dev2", name: "dev2" },
-  { id: "dev3", name: "dev3" },
-  { id: "qa", name: "qa" },
-];
-
-const BugReportForm = () => {
-  const { toast } = useToast();
+const BugReportForm: React.FC<BugReportFormProps> = ({ onSubmit }) => {
+  const [status, setStatus] = useState<'idle' | 'error' | 'success' | 'loading'>('idle');
   const navigate = useNavigate();
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [attachments, setAttachments] = useState<File[]>([]);
-  const [screenRecording, setScreenRecording] = useState<Blob | null>(null);
-  const [previewImages, setPreviewImages] = useState<{file: File, url: string}[]>([]);
-  const [selectedImage, setSelectedImage] = useState<{file: File, url: string} | null>(null);
-  const [annotatedImages, setAnnotatedImages] = useState<{file: File, annotatedUrl: string}[]>([]);
 
-  const form = useForm<z.infer<typeof formSchema>>({
-    resolver: zodResolver(formSchema),
+  const form = useForm<z.infer<typeof FormSchema>>({
+    resolver: zodResolver(FormSchema),
     defaultValues: {
       title: "",
       description: "",
       priority: "medium",
-      project_id: projectOptions[0].id,
+      status: "open",
+      projectId: "",
+      moduleId: "",
       environment: "",
       stepsToReproduce: "",
       expectedResult: "",
@@ -92,292 +75,142 @@ const BugReportForm = () => {
     },
   });
 
-  const onSubmit = async (values: z.infer<typeof formSchema>) => {
-    setIsSubmitting(true);
-    
+  const { data: projects, isLoading, error } = useQuery({
+    queryKey: ['projects'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('projects')
+        .select('*');
+
+      if (error) {
+        throw error;
+      }
+
+      return data;
+    }
+  });
+
+  const handleReportBug = async (values: z.infer<typeof FormSchema>) => {
+    setStatus('loading');
     try {
-      console.log("Starting bug submission process");
-      const { data: { user } } = await supabase.auth.getUser();
-      
-      if (!user) {
-        throw new Error("User not authenticated");
-      }
-      
-      // Generate a UUID for the bug ID
-      const bugId = crypto.randomUUID(); 
-      console.log("Generated bug ID:", bugId);
-      
-      // Insert the bug
-      const { error: bugError } = await supabase
-        .from("bugs")
+      const { error } = await supabase
+        .from('bugs')
         .insert({
-          id: bugId,
-          title: values.title,
-          description: values.description,
-          status: 'open',
-          priority: values.priority,
-          project_id: values.project_id,
-          environment: values.environment || null,
-          steps_to_reproduce: values.stepsToReproduce || null,
-          expected_result: values.expectedResult || null,
-          actual_result: values.actualResult || null,
-          reporter_id: user.id
+          ...values,
+          id: crypto.randomUUID(),
+          reporter_id: "b5a2994c-0842-4539-b11a-9aa9449379c5", // TODO: Get the current user ID
         });
-      
-      if (bugError) {
-        console.error("Error inserting bug:", bugError);
-        throw bugError;
+
+      if (error) {
+        console.error("Error reporting bug:", error);
+        setStatus('error');
+        toast.error("Failed to report bug. Please try again.");
+        return;
       }
-      
-      console.log("Bug inserted successfully with ID:", bugId);
-      
-      // Prepare attachment records for database
-      const uploadedAttachments = [];
-      
-      // Only try to upload files if there are any
-      if (attachments.length > 0 || screenRecording || annotatedImages.length > 0) {
-        try {
-          // Check if bucket exists - skip bucket creation as it requires admin privileges
-          const { data: buckets } = await supabase.storage.listBuckets();
-          const bucketExists = buckets?.some(bucket => bucket.name === 'bug_attachments');
-          
-          if (!bucketExists) {
-            // Instead of trying to create a bucket, notify the user
-            toast({
-              title: "Warning",
-              description: "Bug created but storage bucket does not exist. Contact your administrator.",
-              variant: "warning",
-            });
-          } else {
-            // Proceed with file uploads
-            await handleFileUploads(bugId, uploadedAttachments);
-          }
-        } catch (err) {
-          console.error("Error checking bucket:", err);
-          // Continue with bug creation even if file upload setup fails
-        }
-      }
-      
-      toast({
-        title: "Bug reported successfully!",
-        description: "Your bug report has been submitted.",
-      });
-      
-      navigate("/bugs");
+
+      setStatus('success');
+      toast.success("Bug reported successfully!");
+      form.reset();
+      navigate('/bugs');
+      onSubmit();
     } catch (error) {
       console.error("Error reporting bug:", error);
-      toast({
-        title: "Error reporting bug",
-        description: error instanceof Error ? error.message : "Please try again later.",
-        variant: "destructive",
-      });
-    } finally {
-      setIsSubmitting(false);
+      setStatus('error');
+      toast.error("Failed to report bug. Please try again.");
     }
   };
 
-  // Separate function to handle file uploads to make the code more modular
-  const handleFileUploads = async (bugId: string, uploadedAttachments: any[]) => {
-    // Upload regular attachments
-    for (const file of attachments) {
-      try {
-        const filePath = `${bugId}/${Date.now()}_${file.name}`;
-        
-        const { data: uploadData, error: uploadError } = await supabase.storage
-          .from("bug_attachments")
-          .upload(filePath, file);
-        
-        if (uploadError) {
-          console.error("Error uploading file:", uploadError);
-          continue; // Skip this file but continue with others
-        }
-        
-        const { data: publicUrlData } = supabase.storage
-          .from("bug_attachments")
-          .getPublicUrl(filePath);
-        
-        uploadedAttachments.push({
-          name: file.name,
-          url: publicUrlData.publicUrl,
-          type: file.type,
-          size: file.size,
-          bug_id: bugId
-        });
-      } catch (err) {
-        console.error("Error in file upload process:", err);
-      }
-    }
-    
-    // Upload screen recording if exists
-    if (screenRecording) {
-      try {
-        const filename = `${bugId}/screen_recording_${Date.now()}.webm`;
-        
-        const { data: uploadData, error: uploadError } = await supabase.storage
-          .from("bug_attachments")
-          .upload(filename, screenRecording);
-        
-        if (!uploadError) {
-          const { data: publicUrlData } = supabase.storage
-            .from("bug_attachments")
-            .getPublicUrl(filename);
-          
-          uploadedAttachments.push({
-            name: 'Screen Recording',
-            url: publicUrlData.publicUrl,
-            type: screenRecording.type,
-            size: screenRecording.size,
-            bug_id: bugId
-          });
-        } else {
-          console.error("Error uploading screen recording:", uploadError);
-        }
-      } catch (err) {
-        console.error("Error in screen recording upload:", err);
-      }
-    }
-    
-    // Upload annotated images if any
-    for (const item of annotatedImages) {
-      try {
-        const blob = await fetch(item.annotatedUrl).then(r => r.blob());
-        const filename = `${bugId}/annotated_${Date.now()}_${item.file.name}`;
-        
-        const { data: uploadData, error: uploadError } = await supabase.storage
-          .from("bug_attachments")
-          .upload(filename, blob);
-        
-        if (!uploadError) {
-          const { data: publicUrlData } = supabase.storage
-            .from("bug_attachments")
-            .getPublicUrl(filename);
-          
-          uploadedAttachments.push({
-            name: `Annotated: ${item.file.name}`,
-            url: publicUrlData.publicUrl,
-            type: blob.type,
-            size: blob.size,
-            bug_id: bugId
-          });
-        } else {
-          console.error("Error uploading annotated image:", uploadError);
-        }
-      } catch (err) {
-        console.error("Error in annotated image upload:", err);
-      }
-    }
-    
-    // Insert attachment records if any were uploaded
-    if (uploadedAttachments.length > 0) {
-      try {
-        const { error: attachmentError } = await supabase
-          .from("attachments")
-          .insert(uploadedAttachments);
-        
-        if (attachmentError) {
-          console.error("Error inserting attachments:", attachmentError);
-          // Just log the error, don't throw
-        }
-      } catch (err) {
-        console.error("Error in attachment record creation:", err);
-      }
-    }
-  };
+  const StatusAlert = ({ status }: { status: 'idle' | 'error' | 'success' | 'loading' }) => {
+  if (status === 'idle') return null;
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
-      const newFiles = Array.from(e.target.files);
-      setAttachments(prev => [...prev, ...newFiles]);
-      
-      newFiles.forEach(file => {
-        if (file.type.startsWith('image/')) {
-          const url = URL.createObjectURL(file);
-          setPreviewImages(prev => [...prev, {file, url}]);
-        }
-      });
-    }
-  };
+  if (status === 'loading') {
+    return (
+      <Alert>
+        <AlertIcon className="h-4 w-4" />
+        <AlertTitle>Submitting</AlertTitle>
+        <AlertDescription>Please wait while we process your bug report.</AlertDescription>
+      </Alert>
+    );
+  }
 
-  const removeAttachment = (index: number) => {
-    const newAttachments = [...attachments];
-    const removedFile = newAttachments.splice(index, 1)[0];
-    setAttachments(newAttachments);
-    
-    setPreviewImages(prev => prev.filter(p => p.file !== removedFile));
-    
-    if (selectedImage?.file === removedFile) {
-      setSelectedImage(null);
-    }
-    
-    setAnnotatedImages(prev => prev.filter(p => p.file !== removedFile));
-  };
+  if (status === 'error') {
+    return (
+      <Alert variant="destructive">
+        <AlertIcon className="h-4 w-4" />
+        <AlertTitle>Error</AlertTitle>
+        <AlertDescription>
+          There was a problem submitting your bug report. Please try again.
+        </AlertDescription>
+      </Alert>
+    );
+  }
 
-  const selectImageForAnnotation = (image: {file: File, url: string}) => {
-    setSelectedImage(image);
-  };
+  if (status === 'success') {
+    return (
+      <Alert>
+        <AlertIcon className="h-4 w-4" />
+        <AlertTitle>Success</AlertTitle>
+        <AlertDescription>
+          Your bug report has been submitted successfully.
+        </AlertDescription>
+      </Alert>
+    );
+  }
 
-  const saveAnnotatedImage = (annotatedDataUrl: string) => {
-    if (selectedImage) {
-      setAnnotatedImages(prev => [
-        ...prev.filter(i => i.file !== selectedImage.file),
-        { file: selectedImage.file, annotatedUrl: annotatedDataUrl }
-      ]);
-      setSelectedImage(null);
-      
-      toast({
-        title: "Image annotated",
-        description: "Your annotations have been saved.",
-      });
-    }
-  };
-
-  const handleRecordingComplete = (blob: Blob, file: File) => {
-    setScreenRecording(blob);
-  };
+  return null;
+};
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Bug className="h-5 w-5" />
-          Report Bug
-        </CardTitle>
-        <CardDescription>
-          Fill out the form below to report a new bug. Provide as much detail as
-          possible.
-        </CardDescription>
+        <CardTitle>Report a Bug</CardTitle>
+        <CardDescription>Fill out the form below to submit a new bug report.</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        <StatusAlert status={status} />
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <FormField
-                control={form.control}
-                name="title"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Title*</FormLabel>
-                    <FormControl>
-                      <Input placeholder="Brief description of the bug" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              
+          <form onSubmit={form.handleSubmit(handleReportBug)} className="space-y-6">
+            <FormField
+              control={form.control}
+              name="title"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Title</FormLabel>
+                  <FormControl>
+                    <Input placeholder="Enter a brief title" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="description"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Description</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      placeholder="Describe the bug in detail"
+                      className="resize-none"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <FormField
                 control={form.control}
                 name="priority"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Priority*</FormLabel>
-                    <Select
-                      onValueChange={field.onChange}
-                      defaultValue={field.value}
-                    >
+                    <FormLabel>Priority</FormLabel>
+                    <Select onValueChange={field.onChange} defaultValue={field.value}>
                       <FormControl>
                         <SelectTrigger>
-                          <SelectValue placeholder="Select priority" />
+                          <SelectValue placeholder="Select a priority" />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
@@ -391,58 +224,23 @@ const BugReportForm = () => {
                   </FormItem>
                 )}
               />
-            </div>
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <FormField
                 control={form.control}
-                name="project_id"
+                name="status"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Project*</FormLabel>
-                    <Select
-                      onValueChange={field.onChange}
-                      defaultValue={field.value}
-                    >
+                    <FormLabel>Status</FormLabel>
+                    <Select onValueChange={field.onChange} defaultValue={field.value}>
                       <FormControl>
                         <SelectTrigger>
-                          <SelectValue placeholder="Select project" />
+                          <SelectValue placeholder="Select a status" />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {projectOptions.map((project) => (
-                          <SelectItem key={project.id} value={project.id}>
-                            {project.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              
-              <FormField
-                control={form.control}
-                name="environment"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Environment</FormLabel>
-                    <Select
-                      onValueChange={field.onChange}
-                      defaultValue={field.value}
-                    >
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select environment" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {environmentOptions.map((env) => (
-                          <SelectItem key={env.id} value={env.id}>
-                            {env.name}
-                          </SelectItem>
-                        ))}
+                        <SelectItem value="open">Open</SelectItem>
+                        <SelectItem value="in-progress">In Progress</SelectItem>
+                        <SelectItem value="resolved">Resolved</SelectItem>
+                        <SelectItem value="closed">Closed</SelectItem>
                       </SelectContent>
                     </Select>
                     <FormMessage />
@@ -450,196 +248,115 @@ const BugReportForm = () => {
                 )}
               />
             </div>
-            
             <FormField
               control={form.control}
-              name="description"
+              name="projectId"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Description*</FormLabel>
+                  <FormLabel>Project</FormLabel>
+                  <Select 
+                    onValueChange={field.onChange} 
+                    defaultValue={field.value}
+                    disabled={isLoading}
+                  >
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select a project" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {projects?.map((project) => (
+                        <SelectItem key={project.id} value={project.id}>{project.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="moduleId"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Module (Optional)</FormLabel>
                   <FormControl>
-                    <Textarea
-                      placeholder="Detailed description of the bug"
-                      className="min-h-20"
-                      {...field}
-                    />
+                    <Input placeholder="Specify the module" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
             />
-            
+            <FormField
+              control={form.control}
+              name="environment"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Environment (Optional)</FormLabel>
+                  <FormControl>
+                    <Input placeholder="e.g., Chrome 110, iOS 16" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
             <FormField
               control={form.control}
               name="stepsToReproduce"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Steps to Reproduce</FormLabel>
+                  <FormLabel>Steps to Reproduce (Optional)</FormLabel>
                   <FormControl>
                     <Textarea
-                      placeholder="1. Go to page X&#10;2. Click on Y&#10;3. Observe Z"
-                      className="min-h-20"
+                      placeholder="List the steps to reproduce the bug"
+                      className="resize-none"
                       {...field}
                     />
                   </FormControl>
-                  <FormDescription>
-                    List the steps to reproduce the bug in a numbered list.
-                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
             />
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <FormField
-                control={form.control}
-                name="expectedResult"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Expected Result</FormLabel>
-                    <FormControl>
-                      <Textarea
-                        placeholder="What should happen"
-                        className="min-h-20"
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              
-              <FormField
-                control={form.control}
-                name="actualResult"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Actual Result</FormLabel>
-                    <FormControl>
-                      <Textarea
-                        placeholder="What actually happened"
-                        className="min-h-20"
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
-            
-            <ScreenRecorder 
-              onRecordingComplete={handleRecordingComplete} 
+            <FormField
+              control={form.control}
+              name="expectedResult"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Expected Result (Optional)</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      placeholder="Describe what you expected to happen"
+                      className="resize-none"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
             />
-            
-            <div>
-              <Label htmlFor="attachments">Attachments</Label>
-              <div className="mt-2 flex flex-col gap-2">
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => document.getElementById("file-upload")?.click()}
-                  >
-                    <Upload className="h-4 w-4 mr-2" />
-                    Upload Files
-                  </Button>
-                  <Input
-                    id="file-upload"
-                    type="file"
-                    multiple
-                    className="hidden"
-                    onChange={handleFileChange}
-                  />
-                  <span className="text-sm text-muted-foreground">
-                    Upload screenshots, videos, or logs.
-                  </span>
-                </div>
-                
-                {previewImages.length > 0 && (
-                  <div className="mt-4">
-                    <p className="text-sm font-medium mb-2">Image Previews:</p>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      {previewImages.map((preview, index) => (
-                        <div key={index} className="relative border rounded overflow-hidden">
-                          <img 
-                            src={preview.url} 
-                            alt={`Preview ${index}`}
-                            className="w-full h-40 object-cover"
-                          />
-                          <div className="absolute inset-0 bg-black/0 hover:bg-black/10 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity">
-                            <Button
-                              type="button"
-                              size="sm"
-                              onClick={() => selectImageForAnnotation(preview)}
-                            >
-                              Annotate
-                            </Button>
-                          </div>
-                          {annotatedImages.some(img => img.file === preview.file) && (
-                            <div className="absolute top-2 right-2 bg-green-500 text-white rounded-full p-1">
-                              <ArrowUp className="h-3 w-3" />
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                
-                {attachments.length > 0 && (
-                  <div className="mt-2">
-                    <p className="text-sm font-medium mb-1">Attached Files:</p>
-                    <ul className="text-sm">
-                      {attachments.map((file, index) => (
-                        <li key={index} className="flex items-center gap-2 py-1">
-                          <span className="flex-1 truncate">{file.name}</span>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => removeAttachment(index)}
-                            className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive"
-                          >
-                            ✕
-                          </Button>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            </div>
-            
-            <div className="flex justify-end gap-4">
-              <Button type="button" variant="outline" onClick={() => navigate(-1)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={isSubmitting}>
-                {isSubmitting ? "Submitting..." : "Submit Bug Report"}
-              </Button>
-            </div>
+            <FormField
+              control={form.control}
+              name="actualResult"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Actual Result (Optional)</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      placeholder="Describe what actually happened"
+                      className="resize-none"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <Button disabled={isLoading} type="submit">
+              Report Bug
+            </Button>
           </form>
         </Form>
       </CardContent>
-      
-      {selectedImage && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <Card className="w-full max-w-4xl max-h-[90vh] overflow-auto">
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle>Annotate Image</CardTitle>
-              <Button variant="ghost" onClick={() => setSelectedImage(null)}>✕</Button>
-            </CardHeader>
-            <CardContent>
-              <ImageAnnotator 
-                imageUrl={selectedImage.url}
-                onSave={saveAnnotatedImage}
-                onCancel={() => setSelectedImage(null)}
-              />
-            </CardContent>
-          </Card>
-        </div>
-      )}
     </Card>
   );
 };
