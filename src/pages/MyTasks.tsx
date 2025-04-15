@@ -1,155 +1,154 @@
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Bug, CheckCircle, Clock, FilterX } from 'lucide-react';
+import { Bug as BugType } from '@/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Check, Clock, AlertTriangle } from 'lucide-react';
-import { mockBugs } from '@/types';
-import { cn } from '@/lib/utils';
+import { supabase } from '@/integrations/supabase/client';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const MyTasks = () => {
-  const [tasks] = useState(mockBugs.filter(bug => bug.assignee_id === '1'));
-
-  const getStatusIcon = (status: string) => {
+  const [bugs, setBugs] = useState<BugType[]>([]);
+  const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
+  
+  useEffect(() => {
+    const fetchMyTasks = async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        
+        if (!user) {
+          throw new Error('User not authenticated');
+        }
+        
+        const { data, error } = await supabase
+          .from('bugs')
+          .select(`
+            *,
+            project:projectId (*),
+            reporter:reporterId (*),
+            assignee:assigneeId (*)
+          `)
+          .eq('assigneeId', user.id)
+          .order('updated_at', { ascending: false });
+        
+        if (error) throw error;
+        
+        setBugs(data || []);
+      } catch (error) {
+        console.error('Error fetching tasks:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    
+    fetchMyTasks();
+  }, []);
+  
+  const getBugStatusIcon = (status: string) => {
     switch (status) {
-      case 'open':
-        return <AlertTriangle className="h-4 w-4 text-yellow-500" />;
-      case 'in-progress':
-        return <Clock className="h-4 w-4 text-blue-500" />;
       case 'resolved':
-        return <Check className="h-4 w-4 text-green-500" />;
-      default:
-        return null;
-    }
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'open':
-        return 'bg-yellow-100 text-yellow-800 border-yellow-200';
-      case 'in-progress':
-        return 'bg-blue-100 text-blue-800 border-blue-200';
       case 'closed':
-        return 'bg-gray-100 text-gray-800 border-gray-200';
-      case 'resolved':
-        return 'bg-green-100 text-green-800 border-green-200';
+        return <CheckCircle className="h-5 w-5 text-green-500" />;
+      case 'in-progress':
+      case 'in-review':
+        return <Clock className="h-5 w-5 text-blue-500" />;
       default:
-        return 'bg-gray-100 text-gray-800 border-gray-200';
+        return <Bug className="h-5 w-5 text-amber-500" />;
     }
   };
-
-  const getPriorityColor = (priority: string) => {
+  
+  const getBugPriorityColor = (priority: string) => {
     switch (priority) {
+      case 'critical':
+        return 'bg-red-100 text-red-800';
       case 'high':
-        return 'bg-red-100 text-red-800 border-red-200';
+        return 'bg-orange-100 text-orange-800';
       case 'medium':
-        return 'bg-orange-100 text-orange-800 border-orange-200';
+        return 'bg-yellow-100 text-yellow-800';
       case 'low':
-        return 'bg-green-100 text-green-800 border-green-200';
+        return 'bg-green-100 text-green-800';
       default:
-        return 'bg-gray-100 text-gray-800 border-gray-200';
+        return 'bg-slate-100 text-slate-800';
     }
   };
 
   return (
     <div className="space-y-6">
-      <h2 className="text-3xl font-bold">My Tasks</h2>
+      <div className="flex justify-between items-center">
+        <h1 className="text-3xl font-bold">My Tasks</h1>
+        <Button onClick={() => navigate('/report-bug')}>Report Bug</Button>
+      </div>
       
-      <Tabs defaultValue="active" className="w-full">
-        <TabsList>
-          <TabsTrigger value="active">Active</TabsTrigger>
-          <TabsTrigger value="completed">Completed</TabsTrigger>
-          <TabsTrigger value="overdue">Overdue</TabsTrigger>
-        </TabsList>
-        
-        <TabsContent value="active" className="pt-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Active Tasks</CardTitle>
-              <CardDescription>Tasks that are currently assigned to you</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {tasks.length === 0 ? (
-                <div className="text-center py-8 text-muted-foreground">
-                  You don't have any active tasks
+      {loading ? (
+        <div className="space-y-4">
+          {[...Array(3)].map((_, i) => (
+            <Card key={i} className="cursor-pointer hover:bg-accent/5 transition-colors">
+              <CardHeader className="p-4">
+                <div className="flex gap-3 items-start">
+                  <Skeleton className="h-5 w-5 rounded-full" />
+                  <div className="space-y-2 flex-1">
+                    <Skeleton className="h-5 w-3/4" />
+                    <Skeleton className="h-4 w-1/4" />
+                  </div>
                 </div>
-              ) : (
-                <div className="space-y-4">
-                  {tasks.map((task) => (
-                    <div 
-                      key={task.id} 
-                      className="border rounded-lg p-4 hover:border-primary/50 transition-colors"
-                    >
-                      <div className="flex justify-between items-start">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            {getStatusIcon(task.status)}
-                            <h3 className="font-medium">{task.title}</h3>
-                          </div>
-                          <p className="text-sm text-muted-foreground mt-1 line-clamp-2">
-                            {task.description}
-                          </p>
-                        </div>
-                        <div className="flex flex-col sm:flex-row gap-2">
-                          <Badge variant="outline" className={cn(getStatusColor(task.status))}>
-                            {task.status}
-                          </Badge>
-                          <Badge variant="outline" className={cn(getPriorityColor(task.priority))}>
-                            {task.priority}
-                          </Badge>
-                        </div>
-                      </div>
-                      
-                      <div className="flex justify-between items-center mt-4">
-                        <div className="flex items-center gap-2">
-                          <Avatar className="h-6 w-6">
-                            <AvatarImage src="/placeholder.svg" alt="Reporter" />
-                            <AvatarFallback>U</AvatarFallback>
-                          </Avatar>
-                          <span className="text-xs text-muted-foreground">Reported by John Doe</span>
-                        </div>
-                        <Button variant="outline" size="sm">
-                          View Details
-                        </Button>
-                      </div>
+              </CardHeader>
+              <CardContent className="p-4 pt-0">
+                <Skeleton className="h-4 w-full mb-2" />
+                <Skeleton className="h-4 w-3/4" />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : bugs.length > 0 ? (
+        <div className="space-y-4">
+          {bugs.map(bug => (
+            <Card 
+              key={bug.id} 
+              className="cursor-pointer hover:bg-accent/5 transition-colors"
+              onClick={() => navigate(`/bugs/${bug.id}`)}
+            >
+              <CardHeader className="p-4 pb-2">
+                <div className="flex gap-3 items-start">
+                  {getBugStatusIcon(bug.status)}
+                  <div className="space-y-1 flex-1">
+                    <div className="flex justify-between items-start">
+                      <CardTitle className="text-lg font-medium line-clamp-1">{bug.title}</CardTitle>
+                      <span className={`text-xs px-2 py-1 rounded-full font-medium ${getBugPriorityColor(bug.priority)}`}>
+                        {bug.priority}
+                      </span>
                     </div>
-                  ))}
+                    <CardDescription>
+                      {bug.project?.name || 'Unknown Project'} · Bug ID: {bug.id}
+                    </CardDescription>
+                  </div>
                 </div>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-        
-        <TabsContent value="completed" className="pt-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Completed Tasks</CardTitle>
-              <CardDescription>Tasks that you have completed</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="text-center py-8 text-muted-foreground">
-                You don't have any completed tasks
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-        
-        <TabsContent value="overdue" className="pt-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Overdue Tasks</CardTitle>
-              <CardDescription>Tasks that are past their due date</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="text-center py-8 text-muted-foreground">
-                You don't have any overdue tasks
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
+              </CardHeader>
+              <CardContent className="p-4 pt-2">
+                <p className="text-sm line-clamp-2 text-muted-foreground">
+                  {bug.description}
+                </p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : (
+        <div className="flex flex-col items-center justify-center py-12 text-center">
+          <FilterX className="h-12 w-12 text-muted-foreground mb-4" />
+          <h3 className="text-lg font-medium">No tasks assigned to you</h3>
+          <p className="text-muted-foreground mt-1">
+            When bugs are assigned to you, they'll appear here.
+          </p>
+          <Button 
+            variant="outline" 
+            className="mt-4"
+            onClick={() => navigate('/bugs')}
+          >
+            Browse All Bugs
+          </Button>
+        </div>
+      )}
     </div>
   );
 };

@@ -1,5 +1,5 @@
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -22,20 +22,128 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/hooks/use-toast';
+import { supabase } from '@/integrations/supabase/client';
 
 const Settings = () => {
   const [saving, setSaving] = useState(false);
   const { toast } = useToast();
+  const [settings, setSettings] = useState({
+    language: "en",
+    timezone: "utc",
+    autoRefresh: true,
+    compactView: false,
+    theme: "system",
+    fontSize: "medium",
+    emailNotifications: true,
+    pushNotifications: true,
+    bugAssigned: true,
+    bugUpdated: true,
+    bugComments: true,
+    bugResolved: false,
+  });
 
-  const handleSave = () => {
+  useEffect(() => {
+    const fetchSettings = async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+        
+        const { data, error } = await supabase
+          .from('user_settings')
+          .select('*')
+          .eq('user_id', user.id)
+          .single();
+          
+        if (data && !error) {
+          setSettings({
+            language: data.language || "en",
+            timezone: data.timezone || "utc",
+            autoRefresh: data.auto_refresh || true,
+            compactView: data.compact_view || false,
+            theme: data.theme || "system",
+            fontSize: data.font_size || "medium",
+            emailNotifications: data.email_notifications || true,
+            pushNotifications: data.push_notifications || true,
+            bugAssigned: data.bug_assigned || true,
+            bugUpdated: data.bug_updated || true,
+            bugComments: data.bug_comments || true,
+            bugResolved: data.bug_resolved || false,
+          });
+        }
+      } catch (error) {
+        console.error("Error fetching settings:", error);
+      }
+    };
+    
+    fetchSettings();
+  }, []);
+
+  const handleSave = async () => {
     setSaving(true);
-    setTimeout(() => {
-      setSaving(false);
+    
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        toast({
+          title: "Authentication error",
+          description: "You must be logged in to save settings",
+          variant: "destructive"
+        });
+        setSaving(false);
+        return;
+      }
+      
+      const { error } = await supabase
+        .from('user_settings')
+        .upsert({
+          user_id: user.id,
+          language: settings.language,
+          timezone: settings.timezone,
+          auto_refresh: settings.autoRefresh,
+          compact_view: settings.compactView,
+          theme: settings.theme,
+          font_size: settings.fontSize,
+          email_notifications: settings.emailNotifications,
+          push_notifications: settings.pushNotifications,
+          bug_assigned: settings.bugAssigned,
+          bug_updated: settings.bugUpdated,
+          bug_comments: settings.bugComments,
+          bug_resolved: settings.bugResolved,
+          updated_at: new Date().toISOString()
+        }, {
+          onConflict: 'user_id'
+        });
+      
+      if (error) throw error;
+      
       toast({
         title: "Settings saved",
         description: "Your settings have been saved successfully",
       });
-    }, 1000);
+    } catch (error) {
+      console.error("Error saving settings:", error);
+      toast({
+        title: "Error saving settings",
+        description: "There was a problem saving your settings",
+        variant: "destructive"
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggle = (key, value) => {
+    setSettings(prev => ({
+      ...prev,
+      [key]: value
+    }));
+  };
+
+  const handleChange = (key, value) => {
+    setSettings(prev => ({
+      ...prev,
+      [key]: value
+    }));
   };
 
   return (
@@ -61,7 +169,10 @@ const Settings = () => {
             <CardContent className="space-y-6">
               <div className="space-y-2">
                 <Label htmlFor="language">Language</Label>
-                <Select defaultValue="en">
+                <Select 
+                  value={settings.language} 
+                  onValueChange={value => handleChange('language', value)}
+                >
                   <SelectTrigger id="language">
                     <SelectValue placeholder="Select language" />
                   </SelectTrigger>
@@ -76,7 +187,10 @@ const Settings = () => {
               
               <div className="space-y-2">
                 <Label htmlFor="timezone">Timezone</Label>
-                <Select defaultValue="utc">
+                <Select 
+                  value={settings.timezone}
+                  onValueChange={value => handleChange('timezone', value)}
+                >
                   <SelectTrigger id="timezone">
                     <SelectValue placeholder="Select timezone" />
                   </SelectTrigger>
@@ -98,7 +212,11 @@ const Settings = () => {
                     Automatically refresh data every minute
                   </p>
                 </div>
-                <Switch id="auto-refresh" defaultChecked />
+                <Switch 
+                  id="auto-refresh" 
+                  checked={settings.autoRefresh}
+                  onCheckedChange={value => handleToggle('autoRefresh', value)}
+                />
               </div>
               
               <div className="flex items-center justify-between">
@@ -108,7 +226,11 @@ const Settings = () => {
                     Show more content with less spacing
                   </p>
                 </div>
-                <Switch id="compact-view" />
+                <Switch 
+                  id="compact-view"
+                  checked={settings.compactView}
+                  onCheckedChange={value => handleToggle('compactView', value)}
+                />
               </div>
             </CardContent>
             <CardFooter>
@@ -135,7 +257,10 @@ const Settings = () => {
                     Receive notifications via email
                   </p>
                 </div>
-                <Switch defaultChecked />
+                <Switch 
+                  checked={settings.emailNotifications}
+                  onCheckedChange={value => handleToggle('emailNotifications', value)}
+                />
               </div>
               
               <div className="flex items-center justify-between">
@@ -145,7 +270,10 @@ const Settings = () => {
                     Receive push notifications in browser
                   </p>
                 </div>
-                <Switch defaultChecked />
+                <Switch 
+                  checked={settings.pushNotifications}
+                  onCheckedChange={value => handleToggle('pushNotifications', value)}
+                />
               </div>
               
               <Separator />
@@ -155,22 +283,38 @@ const Settings = () => {
                 
                 <div className="flex items-center justify-between">
                   <Label htmlFor="bug-assigned">Bugs assigned to me</Label>
-                  <Switch id="bug-assigned" defaultChecked />
+                  <Switch 
+                    id="bug-assigned" 
+                    checked={settings.bugAssigned}
+                    onCheckedChange={value => handleToggle('bugAssigned', value)}
+                  />
                 </div>
                 
                 <div className="flex items-center justify-between">
                   <Label htmlFor="bug-updated">Updates to my reported bugs</Label>
-                  <Switch id="bug-updated" defaultChecked />
+                  <Switch 
+                    id="bug-updated" 
+                    checked={settings.bugUpdated}
+                    onCheckedChange={value => handleToggle('bugUpdated', value)}
+                  />
                 </div>
                 
                 <div className="flex items-center justify-between">
                   <Label htmlFor="bug-comments">New comments on my bugs</Label>
-                  <Switch id="bug-comments" defaultChecked />
+                  <Switch 
+                    id="bug-comments" 
+                    checked={settings.bugComments}
+                    onCheckedChange={value => handleToggle('bugComments', value)}
+                  />
                 </div>
                 
                 <div className="flex items-center justify-between">
                   <Label htmlFor="bug-resolved">Bugs marked as resolved</Label>
-                  <Switch id="bug-resolved" />
+                  <Switch 
+                    id="bug-resolved"
+                    checked={settings.bugResolved}
+                    onCheckedChange={value => handleToggle('bugResolved', value)}
+                  />
                 </div>
               </div>
             </CardContent>
@@ -193,7 +337,10 @@ const Settings = () => {
             <CardContent className="space-y-6">
               <div className="space-y-2">
                 <Label htmlFor="theme">Theme</Label>
-                <Select defaultValue="system">
+                <Select 
+                  value={settings.theme}
+                  onValueChange={value => handleChange('theme', value)}
+                >
                   <SelectTrigger id="theme">
                     <SelectValue placeholder="Select theme" />
                   </SelectTrigger>
@@ -207,7 +354,10 @@ const Settings = () => {
               
               <div className="space-y-2">
                 <Label htmlFor="font-size">Font Size</Label>
-                <Select defaultValue="medium">
+                <Select 
+                  value={settings.fontSize}
+                  onValueChange={value => handleChange('fontSize', value)}
+                >
                   <SelectTrigger id="font-size">
                     <SelectValue placeholder="Select font size" />
                   </SelectTrigger>

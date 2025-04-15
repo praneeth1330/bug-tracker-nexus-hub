@@ -5,6 +5,7 @@ import Sidebar from './Sidebar';
 import Header from './Header';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
+import { supabase } from '@/integrations/supabase/client';
 
 interface LayoutProps {
   children?: React.ReactNode;
@@ -13,9 +14,44 @@ interface LayoutProps {
 const Layout = ({ children }: LayoutProps) => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [pageTitle, setPageTitle] = useState('Dashboard');
+  const [userProfile, setUserProfile] = useState(null);
+  const [loading, setLoading] = useState(true);
   const location = useLocation();
   const navigate = useNavigate();
   const { toast } = useToast();
+  
+  useEffect(() => {
+    const checkSession = async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        
+        if (!session) {
+          navigate('/auth');
+          return;
+        }
+        
+        // Fetch user profile
+        const { data: profile, error } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', session.user.id)
+          .single();
+          
+        if (error) {
+          console.error('Error fetching profile:', error);
+        } else {
+          setUserProfile(profile);
+        }
+        
+      } catch (error) {
+        console.error('Session check error:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    
+    checkSession();
+  }, [navigate]);
   
   const handleToggleSidebar = () => {
     setSidebarCollapsed(!sidebarCollapsed);
@@ -35,9 +71,21 @@ const Layout = ({ children }: LayoutProps) => {
     else setPageTitle('NexusBug');
   }, [location]);
   
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
+      </div>
+    );
+  }
+  
   return (
     <div className="min-h-screen flex bg-background">
-      <Sidebar collapsed={sidebarCollapsed} onToggle={handleToggleSidebar} />
+      <Sidebar 
+        collapsed={sidebarCollapsed} 
+        onToggle={handleToggleSidebar} 
+        userProfile={userProfile} 
+      />
       
       <div className={cn(
         "flex-1 flex flex-col transition-all duration-300",
