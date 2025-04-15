@@ -269,15 +269,9 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
     setStatus('loading');
     
     try {
-      const timestamp = new Date().getTime();
-      const bugId = `BUG-${timestamp.toString().slice(-6)}`;
-      
-      console.log("Creating bug with ID:", bugId);
-      
       const { data: bugData, error: bugError } = await supabase
         .from('bugs')
         .insert({
-          id: bugId,
           title: values.title,
           description: values.description,
           status: values.status,
@@ -301,9 +295,11 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
       
       console.log("Bug created successfully, returned data:", bugData);
       
-      if (!bugData) {
+      if (!bugData || !bugData.id) {
         throw new Error("Failed to create bug: No data returned");
       }
+      
+      const bugId = bugData.id;
       
       const bugExists = await verifyBugExists(bugId);
       
@@ -314,7 +310,7 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
       await new Promise(resolve => setTimeout(resolve, 1000));
       
       if (values.attachments && values.attachments.length > 0) {
-        console.log(`Processing ${values.attachments.length} attachments`);
+        console.log(`Processing ${values.attachments.length} attachments for bug ${bugId}`);
         
         for (const file of values.attachments) {
           try {
