@@ -9,7 +9,9 @@ import {
   UserPlus, 
   MessageSquare,
   Bug,
+  Link as LinkIcon
 } from "lucide-react";
+import { Link } from "react-router-dom";
 
 type Activity = {
   id: string;
@@ -27,12 +29,14 @@ interface ActivityLogProps {
   activities: Activity[];
   loading?: boolean;
   emptyMessage?: string;
+  showBugReference?: boolean;
 }
 
 export function ActivityLog({ 
   activities, 
   loading = false, 
-  emptyMessage = "No activity recorded" 
+  emptyMessage = "No activity recorded",
+  showBugReference = false
 }: ActivityLogProps) {
   
   const getActivityIcon = (type: string) => {
@@ -142,6 +146,19 @@ export function ActivityLog({
               {getActivityIcon(activity.activity_type)}
               <span>{getActivityMessage(activity)}</span>
             </div>
+            
+            {/* Show bug reference for user activity page */}
+            {showBugReference && (
+              <div className="mt-1">
+                <Link 
+                  to={`/bugs/${activity.bug_id}`}
+                  className="text-xs text-primary flex items-center gap-1 hover:underline"
+                >
+                  <LinkIcon className="h-3 w-3" />
+                  <span>Bug {activity.bug_id}</span>
+                </Link>
+              </div>
+            )}
           </div>
         </div>
       ))}
