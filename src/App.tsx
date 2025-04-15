@@ -18,6 +18,29 @@ import Reports from "./pages/Reports";
 import Settings from "./pages/Settings";
 import MyTasks from "./pages/MyTasks";
 import UserManagement from "./pages/UserManagement";
+import { useUser } from "./hooks/use-user";
+
+// Authentication guard component
+const ProtectedRoute = ({ children, adminOnly = false }: { children: React.ReactNode, adminOnly?: boolean }) => {
+  const { user, profile, loading } = useUser();
+  
+  // Show loading or redirect while checking auth
+  if (loading) {
+    return <div className="flex items-center justify-center min-h-screen">Loading...</div>;
+  }
+  
+  // No user, redirect to auth
+  if (!user) {
+    return <Navigate to="/auth" replace />;
+  }
+  
+  // Admin route check
+  if (adminOnly && profile?.role !== 'admin') {
+    return <Navigate to="/dashboard" replace />;
+  }
+  
+  return <>{children}</>;
+};
 
 const queryClient = new QueryClient();
 
@@ -31,16 +54,56 @@ const App = () => (
           <Route path="/auth" element={<Auth />} />
           <Route path="/" element={<Index />} />
           <Route element={<Layout />}>
-            <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/bugs" element={<Bugs />} />
-            <Route path="/bugs/:bugId" element={<BugView />} />
-            <Route path="/report-bug" element={<ReportBug />} />
-            <Route path="/teams" element={<Teams />} />
-            <Route path="/reports" element={<Reports />} />
-            <Route path="/my-tasks" element={<MyTasks />} />
-            <Route path="/settings" element={<Settings />} />
-            <Route path="/profile" element={<Profile />} />
-            <Route path="/users" element={<UserManagement />} />
+            <Route path="/dashboard" element={
+              <ProtectedRoute>
+                <Dashboard />
+              </ProtectedRoute>
+            } />
+            <Route path="/bugs" element={
+              <ProtectedRoute>
+                <Bugs />
+              </ProtectedRoute>
+            } />
+            <Route path="/bugs/:bugId" element={
+              <ProtectedRoute>
+                <BugView />
+              </ProtectedRoute>
+            } />
+            <Route path="/report-bug" element={
+              <ProtectedRoute>
+                <ReportBug />
+              </ProtectedRoute>
+            } />
+            <Route path="/teams" element={
+              <ProtectedRoute>
+                <Teams />
+              </ProtectedRoute>
+            } />
+            <Route path="/reports" element={
+              <ProtectedRoute>
+                <Reports />
+              </ProtectedRoute>
+            } />
+            <Route path="/my-tasks" element={
+              <ProtectedRoute>
+                <MyTasks />
+              </ProtectedRoute>
+            } />
+            <Route path="/settings" element={
+              <ProtectedRoute>
+                <Settings />
+              </ProtectedRoute>
+            } />
+            <Route path="/profile" element={
+              <ProtectedRoute>
+                <Profile />
+              </ProtectedRoute>
+            } />
+            <Route path="/users" element={
+              <ProtectedRoute adminOnly={true}>
+                <UserManagement />
+              </ProtectedRoute>
+            } />
           </Route>
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />

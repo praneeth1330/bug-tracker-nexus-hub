@@ -68,7 +68,7 @@ const UserManagement = () => {
         
         // Fetch users from auth schema via admin RPC
         const { data: userData, error: userError } = await supabase
-          .rpc('get_users'); // This requires a custom function to be created
+          .rpc('get_users') as { data: any[] | null, error: any };
           
         if (userError) {
           // Fallback to just showing profiles if the RPC isn't available
@@ -84,12 +84,12 @@ const UserManagement = () => {
         }
         
         // Combine user data with profiles
-        const usersWithProfiles = userData.map((user: any) => ({
+        const usersWithProfiles = userData?.map((user: any) => ({
           id: user.id,
           email: user.email,
           created_at: user.created_at,
           profile: profilesMap.get(user.id) || null
-        }));
+        })) || [];
         
         setUsers(usersWithProfiles);
       } catch (error) {

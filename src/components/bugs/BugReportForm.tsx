@@ -1,4 +1,5 @@
-import { useState } from 'react';
+
+import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -66,6 +67,9 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const { toast } = useToast();
   const { user: currentUser } = useUser();
+  const [teams, setTeams] = useState<{ value: string, label: string }[]>([]);
+  const [assignees, setAssignees] = useState<{ value: string, label: string }[]>([]);
+  const [allUsers, setAllUsers] = useState<{ value: string, label: string }[]>([]);
   
   const form = useForm<BugFormValues>({
     resolver: zodResolver(bugFormSchema),
@@ -76,24 +80,92 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
       priority: BugPriorityValues.MEDIUM,
     },
   });
-  
+
+  // Fixed project options
   const projects = [
-    { value: 'project-1', label: 'Project A' },
-    { value: 'project-2', label: 'Project B' },
-    { value: 'project-3', label: 'Project C' },
+    { value: 'amorphic', label: 'Amorphic' },
+    { value: 'bi', label: 'BI' },
+    { value: 'idp', label: 'IDP' },
   ];
   
-  const teams = [
-    { value: 'team-1', label: 'Team X' },
-    { value: 'team-2', label: 'Team Y' },
-    { value: 'team-3', label: 'Team Z' },
-  ];
-  
-  const assignees = [
-    { value: 'assignee-1', label: 'Alice' },
-    { value: 'assignee-2', label: 'Bob' },
-    { value: 'assignee-3', label: 'Charlie' },
-  ];
+  // Fetch teams from the database
+  useEffect(() => {
+    const fetchTeams = async () => {
+      const { data, error } = await supabase
+        .from('teams')
+        .select('id, name');
+        
+      if (error) {
+        console.error('Error fetching teams:', error);
+        return;
+      }
+      
+      if (data) {
+        setTeams(data.map(team => ({
+          value: team.id,
+          label: team.name
+        })));
+      }
+    };
+    
+    // Fetch all users for assignee dropdown
+    const fetchUsers = async () => {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('id, name');
+        
+      if (error) {
+        console.error('Error fetching users:', error);
+        return;
+      }
+      
+      if (data) {
+        setAllUsers(data.map(user => ({
+          value: user.id,
+          label: user.name
+        })));
+      }
+    };
+    
+    fetchTeams();
+    fetchUsers();
+  }, []);
+
+  // Update assignees based on team selection
+  useEffect(() => {
+    const selectedTeamId = form.watch('team_id');
+    
+    const fetchTeamMembers = async () => {
+      if (!selectedTeamId) {
+        setAssignees(allUsers);
+        return;
+      }
+      
+      const { data, error } = await supabase
+        .from('team_members')
+        .select('user_id, profiles:user_id(id, name)')
+        .eq('team_id', selectedTeamId);
+        
+      if (error) {
+        console.error('Error fetching team members:', error);
+        setAssignees(allUsers);
+        return;
+      }
+      
+      if (data && data.length > 0) {
+        const teamMembers = data.map(member => ({
+          value: member.profiles.id,
+          label: member.profiles.name
+        }));
+        
+        setAssignees(teamMembers);
+      } else {
+        setAssignees(allUsers);
+      }
+    };
+    
+    fetchTeamMembers();
+  }, [form.watch('team_id'), allUsers]);
   
   const handleSubmit = async (values: BugFormValues) => {
     if (!currentUser) {
