@@ -1,12 +1,25 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import BugList from "@/components/bugs/BugList";
 import { mockBugs } from "@/types";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
+import { Plus } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 
 const Bugs = () => {
+  const navigate = useNavigate();
+  
   return (
-    <div>
+    <div className="container mx-auto py-6 px-4">
+      <div className="flex justify-between items-center mb-6">
+        <h2 className="text-3xl font-bold">Bugs</h2>
+        <Button onClick={() => navigate("/report-bug")} className="flex items-center gap-2">
+          <Plus className="h-4 w-4" />
+          Report Bug
+        </Button>
+      </div>
+      
       <Tabs defaultValue="all" className="w-full">
         <TabsList className="mb-4 w-full md:w-auto">
           <TabsTrigger value="all">All Bugs</TabsTrigger>
