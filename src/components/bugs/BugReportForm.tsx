@@ -13,6 +13,7 @@ import { useUser } from '@/hooks/use-user';
 import { BugStatus, BugPriority } from '@/types';
 import { supabase } from '@/integrations/supabase/client';
 import { FileInput } from './FileInput';
+import ScreenRecorder from './ScreenRecorder';
 
 const BugStatusValues = {
   OPEN: 'open',
@@ -55,6 +56,7 @@ const bugFormSchema = z.object({
   expected_result: z.string().optional(),
   actual_result: z.string().optional(),
   attachments: z.array(z.instanceof(File)).optional(),
+  recording: z.instanceof(File).optional(),
 });
 
 export type BugFormValues = z.infer<typeof bugFormSchema>;
@@ -73,6 +75,11 @@ interface TeamMember {
   name: string;
 }
 
+interface UserProfile {
+  id: string;
+  name: string;
+}
+
 export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const { toast } = useToast();
@@ -81,6 +88,7 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
   const [assignees, setAssignees] = useState<{ value: string, label: string }[]>([]);
   const [allUsers, setAllUsers] = useState<{ value: string, label: string }[]>([]);
   const [projects, setProjects] = useState<{ value: string, label: string }[]>([]);
+  const [recording, setRecording] = useState<{ blob: Blob, file: File } | null>(null);
   
   const form = useForm<BugFormValues>({
     resolver: zodResolver(bugFormSchema),
@@ -175,68 +183,42 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
       }
       
       try {
-        // First, check if we can get the team members through join
-        const { data, error } = await supabase
+        // Direct query to get team members with their profiles
+        const { data: memberData, error: memberError } = await supabase
           .from('team_members')
-          .select(`
-            user_id,
-            profiles:user_id (id, name)
-          `)
+          .select('user_id')
           .eq('team_id', selectedTeamId);
-          
-        if (error) {
-          console.error('Error fetching team members:', error);
-          throw error;
-        }
-        
-        if (data && data.length > 0) {
-          // Filter out any entries with null or invalid profiles
-          const validTeamMembers = data.filter(member => member.profiles && member.profiles.id && member.profiles.name);
-          
-          const teamMembers = validTeamMembers.map(member => ({
-            value: member.profiles.id,
-            label: member.profiles.name
-          }));
-          
-          setAssignees(teamMembers.length > 0 ? teamMembers : allUsers);
-        } else {
-          // Fallback approach: get user IDs from team_members, then get profiles separately
-          const { data: memberData, error: memberError } = await supabase
-            .from('team_members')
-            .select('user_id')
-            .eq('team_id', selectedTeamId);
             
-          if (memberError) {
-            console.error('Error fetching team member IDs:', memberError);
+        if (memberError) {
+          console.error('Error fetching team member IDs:', memberError);
+          setAssignees(allUsers);
+          return;
+        }
+          
+        if (memberData && memberData.length > 0) {
+          const userIds = memberData.map(member => member.user_id);
+            
+          const { data: profilesData, error: profilesError } = await supabase
+            .from('profiles')
+            .select('id, name')
+            .in('id', userIds);
+              
+          if (profilesError) {
+            console.error('Error fetching team member profiles:', profilesError);
             setAssignees(allUsers);
             return;
           }
-          
-          if (memberData && memberData.length > 0) {
-            const userIds = memberData.map(member => member.user_id);
             
-            const { data: profilesData, error: profilesError } = await supabase
-              .from('profiles')
-              .select('id, name')
-              .in('id', userIds);
-              
-            if (profilesError) {
-              console.error('Error fetching team member profiles:', profilesError);
-              setAssignees(allUsers);
-              return;
-            }
-            
-            if (profilesData && profilesData.length > 0) {
-              setAssignees(profilesData.map(profile => ({
-                value: profile.id,
-                label: profile.name
-              })));
-            } else {
-              setAssignees(allUsers);
-            }
+          if (profilesData && profilesData.length > 0) {
+            setAssignees(profilesData.map(profile => ({
+              value: profile.id,
+              label: profile.name
+            })));
           } else {
             setAssignees(allUsers);
           }
+        } else {
+          setAssignees(allUsers);
         }
       } catch (e) {
         console.error('Error in team member fetch process:', e);
@@ -246,6 +228,13 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
     
     fetchTeamMembers();
   }, [form.watch('team_id'), allUsers]);
+
+  const handleRecordingComplete = (blob: Blob, file: File) => {
+    setRecording({ blob, file });
+    const current = form.getValues('attachments') || [];
+    form.setValue('attachments', [...current, file]);
+    form.setValue('recording', file);
+  };
   
   const handleSubmit = async (values: BugFormValues) => {
     if (!currentUser) {
@@ -289,73 +278,62 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
       
       console.log("Bug created successfully:", bugId);
       
-      // Check if storage bucket exists or create it first
-      const { data: buckets } = await supabase
-        .storage
-        .listBuckets();
-        
-      const bucketExists = buckets?.some(bucket => bucket.name === 'bug_attachments');
-      
-      if (!bucketExists) {
-        const { error: bucketError } = await supabase
-          .storage
-          .createBucket('bug_attachments', {
-            public: true  // Make it public so we can access the images
-          });
-          
-        if (bucketError) {
-          console.error("Error creating bucket:", bucketError);
-          toast({
-            variant: "destructive",
-            title: "Storage Error",
-            description: "Failed to create storage bucket"
-          });
-        }
-      }
-      
       // Upload attachments if any
       if (values.attachments && values.attachments.length > 0) {
+        try {
+          // Create bucket if it doesn't exist
+          await supabase.storage.createBucket('bug_attachments', {
+            public: true
+          });
+        } catch (bucketError: any) {
+          // Ignore error if bucket already exists
+          if (!bucketError.message?.includes('already exists')) {
+            console.error("Error creating bucket:", bucketError);
+          }
+        }
+        
         const uploadPromises = values.attachments.map(async (file) => {
           const fileName = `${bugId}/${Date.now()}-${file.name}`;
-          const { error: uploadError, data } = await supabase.storage
-            .from('bug_attachments')
-            .upload(fileName, file);
-            
-          if (uploadError) {
-            throw uploadError;
-          }
           
-          const { data: { publicUrl } } = supabase.storage
-            .from('bug_attachments')
-            .getPublicUrl(fileName);
+          try {
+            const { error: uploadError } = await supabase.storage
+              .from('bug_attachments')
+              .upload(fileName, file);
+              
+            if (uploadError) {
+              throw uploadError;
+            }
             
-          // Save attachment metadata to the database
-          const { error: attachmentError } = await supabase
-            .from('attachments')
-            .insert({
-              bug_id: bugId,
-              name: file.name,
-              url: publicUrl,
-              type: file.type,
-              size: file.size
-            });
+            const { data: { publicUrl } } = supabase.storage
+              .from('bug_attachments')
+              .getPublicUrl(fileName);
+              
+            // Save attachment metadata to the database
+            const { error: attachmentError } = await supabase
+              .from('attachments')
+              .insert({
+                bug_id: bugId,
+                name: file.name,
+                url: publicUrl,
+                type: file.type,
+                size: file.size
+              });
+              
+            if (attachmentError) {
+              throw attachmentError;
+            }
             
-          if (attachmentError) {
-            throw attachmentError;
+            return publicUrl;
+          } catch (error: any) {
+            console.error("Error in upload process:", error);
+            return null;
           }
-          
-          return publicUrl;
         });
         
         try {
           await Promise.all(uploadPromises);
         } catch (uploadError: any) {
-          console.error("Error uploading file:", uploadError);
-          toast({
-            variant: "destructive",
-            title: "Upload Error",
-            description: `Failed to upload file: ${uploadError.message}`
-          });
+          console.error("Error uploading files:", uploadError);
           // Continue execution as the bug was created successfully
         }
       }
@@ -652,6 +630,23 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
               </FormControl>
               <FormDescription>
                 Attach any relevant files (e.g., screenshots, logs).
+              </FormDescription>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        
+        <FormField
+          control={form.control}
+          name="recording"
+          render={() => (
+            <FormItem>
+              <FormLabel>Screen Recording</FormLabel>
+              <FormControl>
+                <ScreenRecorder onRecordingComplete={handleRecordingComplete} />
+              </FormControl>
+              <FormDescription>
+                Record your screen to demonstrate the bug.
               </FormDescription>
               <FormMessage />
             </FormItem>
