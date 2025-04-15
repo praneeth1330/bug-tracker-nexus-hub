@@ -17,13 +17,24 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { 
   ChevronLeft, 
   MessageSquare, 
   PaperclipIcon, 
   Send,
   Trash2, 
-  UserPlus
+  UserPlus,
+  Plus,
+  Upload
 } from 'lucide-react';
 import { toast } from "sonner";
 import { Bug, BugStatus } from '@/types';
@@ -37,6 +48,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { FileInput } from '@/components/bugs/FileInput';
 
 const getCurrentUser = async () => {
   const { data } = await supabase.auth.getSession();
@@ -91,6 +103,10 @@ const BugView = () => {
     role: string;
     avatar?: string | null;
   } | null>(null);
+  const [stepsDialogOpen, setStepsDialogOpen] = useState(false);
+  const [newStep, setNewStep] = useState('');
+  const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
+  const [files, setFiles] = useState<FileList | null>(null);
 
   useEffect(() => {
     const fetchUser = async () => {
@@ -335,6 +351,93 @@ const BugView = () => {
     }
   });
 
+  const addStepMutation = useMutation({
+    mutationFn: async (step: string) => {
+      if (!bug) throw new Error('Bug not found');
+      
+      const currentSteps = bug.steps_to_reproduce || '';
+      const updatedSteps = currentSteps 
+        ? `${currentSteps}\n${currentSteps.includes('Step') ? '' : 'Step 1: '}Step ${currentSteps.split('Step').length}: ${step}`
+        : `Step 1: ${step}`;
+      
+      const { data, error } = await supabase
+        .from('bugs')
+        .update({ 
+          steps_to_reproduce: updatedSteps,
+          updated_at: new Date().toISOString() 
+        })
+        .eq('id', bugId as string)
+        .select();
+        
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['bug', bugId] });
+      toast.success('Step added successfully');
+      setNewStep('');
+      setStepsDialogOpen(false);
+    },
+    onError: (error) => {
+      toast.error(`Failed to add step: ${(error as Error).message}`);
+    }
+  });
+
+  const uploadFileMutation = useMutation({
+    mutationFn: async (files: FileList) => {
+      if (!files || files.length === 0) {
+        throw new Error('No files selected');
+      }
+      
+      const uploadResults = [];
+      
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const filePath = `${currentUser?.id}/${bugId}/${Date.now()}-${file.name.toLowerCase().replace(/\s+/g, '_')}`;
+        
+        const { data: uploadData, error: uploadError } = await supabase.storage
+          .from('bug_attachments')
+          .upload(filePath, file);
+          
+        if (uploadError) throw uploadError;
+        
+        const { data: urlData } = supabase.storage
+          .from('bug_attachments')
+          .getPublicUrl(filePath);
+          
+        if (!urlData.publicUrl) {
+          throw new Error('Failed to get public URL');
+        }
+        
+        const { data: attachmentData, error: attachmentError } = await supabase
+          .from('attachments')
+          .insert({
+            bug_id: bugId,
+            name: file.name,
+            url: urlData.publicUrl,
+            size: file.size,
+            type: file.type
+          })
+          .select();
+          
+        if (attachmentError) throw attachmentError;
+        
+        uploadResults.push(attachmentData[0]);
+      }
+      
+      return uploadResults;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['bug', bugId] });
+      toast.success('Files uploaded successfully');
+      setFiles(null);
+      setUploadDialogOpen(false);
+    },
+    onError: (error) => {
+      toast.error(`Failed to upload files: ${(error as Error).message}`);
+    }
+  });
+
   const handleBack = () => {
     navigate('/bugs');
   };
@@ -362,6 +465,16 @@ const BugView = () => {
     if (!comment.trim()) return;
     
     addCommentMutation.mutate(comment);
+  };
+
+  const handleAddStep = () => {
+    if (!newStep.trim()) return;
+    addStepMutation.mutate(newStep);
+  };
+
+  const handleFileUpload = () => {
+    if (!files || files.length === 0) return;
+    uploadFileMutation.mutate(files);
   };
 
   const formatDate = (dateString: string) => {
@@ -504,11 +617,69 @@ const BugView = () => {
                   </div>
                 </TabsContent>
                 <TabsContent value="steps" className="pt-4">
-                  {bug.steps_to_reproduce ? (
-                    <p className="text-sm">{bug.steps_to_reproduce}</p>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">No steps to reproduce provided</p>
-                  )}
+                  <div className="space-y-4">
+                    {bug.steps_to_reproduce ? (
+                      <p className="text-sm whitespace-pre-line">{bug.steps_to_reproduce}</p>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">No steps to reproduce provided</p>
+                    )}
+                    
+                    <div className="flex flex-wrap gap-2">
+                      <Dialog open={stepsDialogOpen} onOpenChange={setStepsDialogOpen}>
+                        <DialogTrigger asChild>
+                          <Button variant="outline" size="sm">
+                            <Plus className="h-4 w-4 mr-1" /> Add Step
+                          </Button>
+                        </DialogTrigger>
+                        <DialogContent>
+                          <DialogHeader>
+                            <DialogTitle>Add Reproduction Step</DialogTitle>
+                            <DialogDescription>
+                              Add a new step to help reproduce this bug.
+                            </DialogDescription>
+                          </DialogHeader>
+                          <Textarea 
+                            value={newStep}
+                            onChange={(e) => setNewStep(e.target.value)}
+                            placeholder="Describe the step to reproduce the bug..."
+                            className="min-h-24"
+                          />
+                          <DialogFooter>
+                            <Button variant="outline" onClick={() => setStepsDialogOpen(false)}>Cancel</Button>
+                            <Button onClick={handleAddStep} disabled={!newStep.trim()}>Add Step</Button>
+                          </DialogFooter>
+                        </DialogContent>
+                      </Dialog>
+                      
+                      <Dialog open={uploadDialogOpen} onOpenChange={setUploadDialogOpen}>
+                        <DialogTrigger asChild>
+                          <Button variant="outline" size="sm">
+                            <Upload className="h-4 w-4 mr-1" /> Upload File
+                          </Button>
+                        </DialogTrigger>
+                        <DialogContent>
+                          <DialogHeader>
+                            <DialogTitle>Upload Attachment</DialogTitle>
+                            <DialogDescription>
+                              Add screenshots or files that help explain the bug.
+                            </DialogDescription>
+                          </DialogHeader>
+                          <div className="py-4">
+                            <FileInput onChange={setFiles} />
+                          </div>
+                          <DialogFooter>
+                            <Button variant="outline" onClick={() => setUploadDialogOpen(false)}>Cancel</Button>
+                            <Button 
+                              onClick={handleFileUpload} 
+                              disabled={!files || files.length === 0}
+                            >
+                              Upload
+                            </Button>
+                          </DialogFooter>
+                        </DialogContent>
+                      </Dialog>
+                    </div>
+                  </div>
                 </TabsContent>
                 <TabsContent value="attachments" className="pt-4">
                   <div className="text-center py-8 text-muted-foreground">
