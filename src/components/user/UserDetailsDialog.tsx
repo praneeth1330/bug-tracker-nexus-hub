@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from 'react';
 import {
   Dialog,
@@ -315,7 +316,6 @@ export function UserDetailsDialog({ userId, open, onOpenChange }: UserDetailsPro
                       activities={activities} 
                       loading={activitiesLoading} 
                       emptyMessage="No activities recorded for this user yet."
-                      showBugReference={true}
                     />
                   </CardContent>
                 </Card>
