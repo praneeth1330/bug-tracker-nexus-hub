@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -252,7 +253,8 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
       const timestamp = new Date().getTime();
       const bugId = `BUG-${timestamp.toString().slice(-6)}`;
       
-      const { error: bugError } = await supabase
+      // First insert the bug record
+      const { error: bugError, data: bugData } = await supabase
         .from('bugs')
         .insert({
           id: bugId,
@@ -268,7 +270,8 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
           expected_result: values.expected_result || null,
           actual_result: values.actual_result || null,
           reporter_id: currentUser.id
-        });
+        })
+        .select();
         
       if (bugError) {
         throw bugError;
@@ -276,8 +279,10 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
       
       console.log("Bug created successfully:", bugId);
       
+      // Process file attachments if any
       if (values.attachments && values.attachments.length > 0) {
         const uploadPromises = values.attachments.map(async (file) => {
+          const originalName = file.name;
           const sanitizedFileName = sanitizeFileName(file.name);
           const fileName = `${currentUser.id}/${bugId}/${Date.now()}-${sanitizedFileName}`;
           
@@ -300,28 +305,35 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
               .from('bug_attachments')
               .getPublicUrl(fileName);
               
+            console.log("File uploaded successfully, saving attachment metadata");
+              
+            const attachmentData = {
+              bug_id: bugId,
+              name: originalName,
+              url: publicUrl,
+              type: file.type,
+              size: file.size
+            };
+            
+            console.log("Attachment data to insert:", attachmentData);
+              
             const { error: attachmentError } = await supabase
               .from('attachments')
-              .insert({
-                bug_id: bugId,
-                name: file.name,
-                url: publicUrl,
-                type: file.type,
-                size: file.size
-              });
+              .insert(attachmentData);
               
             if (attachmentError) {
               console.error("Attachment metadata error:", attachmentError);
               throw attachmentError;
             }
             
+            console.log("Attachment metadata saved successfully");
             return publicUrl;
           } catch (error) {
             console.error("Error in upload process:", error);
             toast({
               variant: "destructive",
               title: "Upload Failed",
-              description: `Failed to upload ${file.name}: ${(error as Error).message}`
+              description: `Failed to upload ${originalName}: ${(error as Error).message}`
             });
             return null;
           }
