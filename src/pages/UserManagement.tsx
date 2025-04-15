@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/data-table";
@@ -81,6 +80,20 @@ const UserManagement = () => {
   
   const handleRoleChange = async (userId: string, newRole: string) => {
     try {
+      // Start with optimistic UI update
+      setUsers(prevUsers => 
+        prevUsers.map(user => {
+          if (user.id === userId && user.profile) {
+            return {
+              ...user,
+              profile: { ...user.profile, role: newRole }
+            };
+          }
+          return user;
+        })
+      );
+
+      // Perform the Supabase update
       const { error } = await supabase
         .from('profiles')
         .update({ role: newRole })
@@ -89,34 +102,29 @@ const UserManagement = () => {
       if (error) {
         console.error('Error updating role:', error);
         toast.error('Failed to update user role');
+        
+        // Revert the optimistic update on error
+        const { data: currentProfile } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', userId)
+          .single();
+          
+        if (currentProfile) {
+          setUsers(prevUsers => 
+            prevUsers.map(user => {
+              if (user.id === userId) {
+                return { ...user, profile: currentProfile };
+              }
+              return user;
+            })
+          );
+        }
+        
         return;
       }
       
-      // Update local state with type safety
-      setUsers(prevUsers => 
-        prevUsers.map(user => {
-          if (user.id === userId) {
-            // Create a properly typed updated user
-            const updatedUser: UserWithProfile = {
-              ...user,
-              profile: user.profile 
-                ? { ...user.profile, role: newRole }
-                : {
-                    id: userId,
-                    role: newRole,
-                    name: 'Unknown',
-                    created_at: null,
-                    updated_at: null,
-                    avatar: null
-                  }
-            };
-            return updatedUser;
-          }
-          return user;
-        })
-      );
-      
-      toast.success('User role updated successfully');
+      toast.success(`User role updated to ${newRole}`);
     } catch (err) {
       console.error('Error changing role:', err);
       toast.error('Failed to change user role');
