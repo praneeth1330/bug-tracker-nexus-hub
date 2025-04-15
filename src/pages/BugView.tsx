@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -16,6 +17,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import {
   Dialog,
@@ -89,25 +91,17 @@ const BugView = () => {
     queryFn: async () => {
       if (!bugId) throw new Error("Bug ID is required");
       const { data, error } = await supabase
-        .from('activities')
-        .select('*, user:user_id(user_name, user_avatar, user_role)')
+        .from('bug_activities_with_users')
+        .select('*')
         .eq('bug_id', bugId)
-        .order('created_at', { ascending: false })
+        .order('created_at', { ascending: false });
 
       if (error) {
         console.error("Error fetching activities:", error);
         throw new Error(error.message);
       }
 
-      // Flatten the user object
-      const activitiesWithUser = data?.map(activity => ({
-        ...activity,
-        user_name: activity.user?.user_name || 'Unknown User',
-        user_avatar: activity.user?.user_avatar || null,
-        user_role: activity.user?.user_role || 'Unknown Role',
-      }));
-
-      return activitiesWithUser;
+      return data;
     },
   });
 
@@ -116,7 +110,7 @@ const BugView = () => {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('profiles')
-        .select('*')
+        .select('*');
 
       if (error) {
         console.error("Error fetching profiles:", error);
@@ -126,7 +120,7 @@ const BugView = () => {
     },
   });
 
-  const { mutate: addComment, isLoading: isAddCommentLoading } = useMutation({
+  const { mutate: addComment } = useMutation({
     mutationFn: async () => {
       if (!bugId) throw new Error("Bug ID is required");
       if (!comment) throw new Error("Comment is required");
@@ -139,7 +133,7 @@ const BugView = () => {
       }
 
       const { error } = await supabase
-        .from('comments')
+        .from('bug_comments')
         .insert({
           bug_id: bugId,
           user_id: authData.user.id,
@@ -166,7 +160,7 @@ const BugView = () => {
     },
   });
 
-  const { mutate: updateBugStatus, isLoading: isUpdateBugStatusLoading } = useMutation({
+  const { mutate: updateBugStatus } = useMutation({
     mutationFn: async (newStatus: BugStatus) => {
       if (!bugId) throw new Error("Bug ID is required");
       if (!bug) throw new Error("Bug is required");
@@ -182,10 +176,11 @@ const BugView = () => {
       }
 
       // Track activity
-      await supabase.rpc('track_status_change', {
+      await supabase.from('bug_activities').insert({
         bug_id: bugId,
-        old_status: bug.status,
-        new_status: newStatus
+        user_id: (await supabase.auth.getUser()).data.user?.id,
+        activity_type: 'status_change',
+        activity_data: { old_status: bug.status, new_status: newStatus }
       });
 
       return;
@@ -200,7 +195,7 @@ const BugView = () => {
     },
   });
 
-  const { mutate: updateBugPriority, isLoading: isUpdateBugPriorityLoading } = useMutation({
+  const { mutate: updateBugPriority } = useMutation({
     mutationFn: async (newPriority: BugPriority) => {
       if (!bugId) throw new Error("Bug ID is required");
       if (!bug) throw new Error("Bug is required");
@@ -216,10 +211,11 @@ const BugView = () => {
       }
 
       // Track activity
-      await supabase.rpc('track_priority_change', {
+      await supabase.from('bug_activities').insert({
         bug_id: bugId,
-        old_priority: bug.priority,
-        new_priority: newPriority
+        user_id: (await supabase.auth.getUser()).data.user?.id,
+        activity_type: 'priority_change',
+        activity_data: { old_priority: bug.priority, new_priority: newPriority }
       });
 
       return;
@@ -234,7 +230,7 @@ const BugView = () => {
     },
   });
 
-  const { mutate: updateBugAssignee, isLoading: isUpdateBugAssigneeLoading } = useMutation({
+  const { mutate: updateBugAssignee } = useMutation({
     mutationFn: async (newAssigneeId: string | null) => {
       if (!bugId) throw new Error("Bug ID is required");
       if (!bug) throw new Error("Bug is required");
@@ -264,7 +260,7 @@ const BugView = () => {
     },
   });
 
-  const { mutate: deleteBug, isLoading: isDeleteBugLoading } = useMutation({
+  const { mutate: deleteBug } = useMutation({
     mutationFn: async () => {
       if (!bugId) throw new Error("Bug ID is required");
 
@@ -343,14 +339,13 @@ const BugView = () => {
 
       // File uploaded successfully, now save the file metadata to the database
       const { error: metadataError } = await supabase
-        .from('files')
+        .from('attachments')
         .insert({
           bug_id: bugId,
-          user_id: authData.user.id,
-          file_name: selectedFile.name,
-          file_path: filePath,
-          file_size: selectedFile.size,
-          file_type: selectedFile.type,
+          name: selectedFile.name,
+          size: selectedFile.size,
+          type: selectedFile.type,
+          url: filePath,
         });
 
       if (metadataError) {
@@ -373,7 +368,7 @@ const BugView = () => {
   const getFiles = async () => {
     try {
       const { data, error } = await supabase
-        .from('files')
+        .from('attachments')
         .select('*')
         .eq('bug_id', bugId);
 
@@ -418,7 +413,7 @@ const BugView = () => {
   const deleteFile = async (fileId: string) => {
     try {
       const { error } = await supabase
-        .from('files')
+        .from('attachments')
         .delete()
         .eq('id', fileId);
 
@@ -508,15 +503,15 @@ const BugView = () => {
                         {profiles?.find(profile => profile.id === bug.assignee_id) ? (
                           <div className="flex items-center gap-2">
                             <Avatar className="h-6 w-6">
-                              {profiles?.find(profile => profile.id === bug.assignee_id)?.user_avatar ? (
-                                <AvatarImage src={profiles?.find(profile => profile.id === bug.assignee_id)?.user_avatar} alt={profiles?.find(profile => profile.id === bug.assignee_id)?.user_name || "User"} />
+                              {profiles?.find(profile => profile.id === bug.assignee_id)?.avatar ? (
+                                <AvatarImage src={profiles?.find(profile => profile.id === bug.assignee_id)?.avatar} alt={profiles?.find(profile => profile.id === bug.assignee_id)?.name || "User"} />
                               ) : (
                                 <AvatarFallback>
-                                  {profiles?.find(profile => profile.id === bug.assignee_id)?.user_name ? profiles?.find(profile => profile.id === bug.assignee_id)?.user_name.charAt(0).toUpperCase() : 'U'}
+                                  {profiles?.find(profile => profile.id === bug.assignee_id)?.name ? profiles?.find(profile => profile.id === bug.assignee_id)?.name.charAt(0).toUpperCase() : 'U'}
                                 </AvatarFallback>
                               )}
                             </Avatar>
-                            <span>{profiles?.find(profile => profile.id === bug.assignee_id)?.user_name}</span>
+                            <span>{profiles?.find(profile => profile.id === bug.assignee_id)?.name}</span>
                           </div>
                         ) : (
                           <span>Unassigned</span>
@@ -525,7 +520,7 @@ const BugView = () => {
                     )}
                     <div className="flex items-center gap-2">
                       <span className="font-bold">Reported Date:</span>
-                      <span>{new Date(bug.reported_date).toLocaleDateString()}</span>
+                      <span>{new Date(bug.created_at).toLocaleDateString()}</span>
                     </div>
                   </div>
                 </div>
@@ -575,15 +570,15 @@ const BugView = () => {
                         <DropdownMenuItem onClick={() => handleAssigneeChange(null)}>Unassign</DropdownMenuItem>
                         <Separator />
                         {profiles?.map(profile => (
-                          <DropdownMenuItem key={profile.id} onClick={() => handleAssigneeChange(profile.id)}>{profile.user_name}</DropdownMenuItem>
+                          <DropdownMenuItem key={profile.id} onClick={() => handleAssigneeChange(profile.id)}>{profile.name}</DropdownMenuItem>
                         ))}
                       </DropdownMenuContent>
                     </DropdownMenu>
 
                     <AlertDialog>
-                      <DialogTrigger asChild>
+                      <AlertDialogTrigger asChild>
                         <Button variant="destructive" className="w-full">Delete Bug</Button>
-                      </DialogTrigger>
+                      </AlertDialogTrigger>
                       <AlertDialogContent>
                         <AlertDialogHeader>
                           <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
@@ -610,14 +605,14 @@ const BugView = () => {
                     value={comment}
                     onChange={(e) => setComment(e.target.value)}
                   />
-                  <Button onClick={addComment} disabled={isAddCommentLoading || !comment}><MessageSquare className="mr-2 h-4 w-4" /> Add Comment</Button>
+                  <Button onClick={() => addComment()} disabled={!comment}><MessageSquare className="mr-2 h-4 w-4" /> Add Comment</Button>
                 </div>
               </div>
             </TabsContent>
             <TabsContent value="activity" className="space-y-4">
               <h3 className="text-lg font-semibold">Activity Log</h3>
               <Separator className="my-2" />
-              <ActivityLog activities={activities as any} loading={isActivitiesLoading} />
+              <ActivityLog activities={activities} loading={isActivitiesLoading} />
             </TabsContent>
             <TabsContent value="attachments" className="space-y-4">
               <h3 className="text-lg font-semibold">Attachments</h3>
@@ -637,32 +632,32 @@ const BugView = () => {
                 {files.map((file) => (
                   <Card key={file.id}>
                     <CardHeader>
-                      <CardTitle><File className="mr-2 h-4 w-4 inline-block" />{file.file_name}</CardTitle>
-                      <CardDescription>{file.file_type} ({file.file_size} bytes)</CardDescription>
+                      <CardTitle><File className="mr-2 h-4 w-4 inline-block" />{file.name}</CardTitle>
+                      <CardDescription>{file.type} ({file.size} bytes)</CardDescription>
                     </CardHeader>
                     <CardContent className="flex items-center justify-between">
-                      <Button variant="secondary" size="sm" onClick={() => downloadFile(file.file_path, file.file_name)}>
+                      <Button variant="secondary" size="sm" onClick={() => downloadFile(file.url, file.name)}>
                         <Download className="mr-2 h-4 w-4" /> Download
                       </Button>
-                      <AlertDialog>
+                      <Dialog>
                         <DialogTrigger asChild>
                           <Button variant="destructive" size="sm">
                             <Trash2 className="mr-2 h-4 w-4" /> Delete
                           </Button>
                         </DialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-                            <AlertDialogDescription>
+                        <DialogContent>
+                          <DialogHeader>
+                            <DialogTitle>Are you absolutely sure?</DialogTitle>
+                            <DialogDescription>
                               This action cannot be undone. This will permanently delete the file from our servers.
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            <AlertDialogAction onClick={() => deleteFile(file.id)}>Continue</AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
+                            </DialogDescription>
+                          </DialogHeader>
+                          <DialogFooter>
+                            <Button variant="outline" onClick={() => {}}>Cancel</Button>
+                            <Button variant="destructive" onClick={() => deleteFile(file.id)}>Delete</Button>
+                          </DialogFooter>
+                        </DialogContent>
+                      </Dialog>
                     </CardContent>
                   </Card>
                 ))}
@@ -678,5 +673,4 @@ const BugView = () => {
   );
 };
 
-// Export the component as default
 export default BugView;
