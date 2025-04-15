@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
@@ -28,7 +29,8 @@ const Teams = () => {
   const [isMembersDialogOpen, setIsMembersDialogOpen] = useState(false);
   const [currentTeam, setCurrentTeam] = useState<Team | null>(null);
   
-  const isAdmin = profile?.role === 'admin';
+  // Updated to include leads as managers
+  const canManageTeams = profile?.role === 'admin' || profile?.role === 'lead';
 
   const fetchTeams = async () => {
     try {
@@ -90,10 +92,10 @@ const Teams = () => {
   }, []);
 
   const handleOpenTeamDialog = (team?: Team) => {
-    if (!isAdmin) {
+    if (!canManageTeams) {
       toast({
         title: "Permission denied",
-        description: "Only admins can modify teams",
+        description: "Only admins and team leads can modify teams",
         variant: "destructive"
       });
       return;
@@ -104,10 +106,10 @@ const Teams = () => {
   };
 
   const handleOpenMembersDialog = (team: Team) => {
-    if (!isAdmin) {
+    if (!canManageTeams) {
       toast({
         title: "Permission denied",
-        description: "Only admins can manage team members",
+        description: "Only admins and team leads can manage team members",
         variant: "destructive"
       });
       return;
@@ -132,7 +134,7 @@ const Teams = () => {
       header: "Members",
       accessorKey: "member_count",
       cell: (row: Team) => (
-        <Badge variant="secondary" className={cn("cursor-pointer hover:bg-secondary/80", isAdmin && "hover:bg-primary/20")} onClick={() => isAdmin && handleOpenMembersDialog(row)}>
+        <Badge variant="secondary" className={cn("cursor-pointer hover:bg-secondary/80", canManageTeams && "hover:bg-primary/20")} onClick={() => canManageTeams && handleOpenMembersDialog(row)}>
           <Users className="h-3 w-3 mr-1" />
           {row.member_count}
         </Badge>
@@ -144,7 +146,7 @@ const Teams = () => {
       enableSorting: false,
       cell: (row: Team) => (
         <div className="flex gap-2">
-          {isAdmin ? (
+          {canManageTeams ? (
             <>
               <Button size="sm" variant="outline" onClick={() => handleOpenTeamDialog(row)}>
                 Edit
@@ -156,7 +158,7 @@ const Teams = () => {
           ) : (
             <span className="text-sm text-muted-foreground flex items-center">
               <ShieldAlert className="h-3 w-3 mr-1" />
-              Admin only
+              Admin/Lead only
             </span>
           )}
         </div>
@@ -168,7 +170,7 @@ const Teams = () => {
     <div className="space-y-6">
       <div className="flex justify-between items-center">
         <h1 className="text-2xl font-bold">Teams</h1>
-        {isAdmin && (
+        {canManageTeams && (
           <Button onClick={() => handleOpenTeamDialog()}>
             <Plus className="h-4 w-4 mr-2" />
             Add Team
@@ -180,7 +182,7 @@ const Teams = () => {
         <CardHeader>
           <CardTitle>All Teams</CardTitle>
           <CardDescription>
-            {isAdmin 
+            {canManageTeams 
               ? "Manage your organization's teams and team members" 
               : "View teams in your organization"}
           </CardDescription>

@@ -1,4 +1,3 @@
-
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { 
@@ -22,6 +21,7 @@ interface SidebarProps {
 const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, userProfile }) => {
   const location = useLocation();
   const isAdmin = userProfile?.role === 'admin';
+  const isAdminOrLead = userProfile?.role === 'admin' || userProfile?.role === 'lead';
 
   return (
     <aside
@@ -114,7 +114,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, userProfile }) =
             </Link>
           </li>
           
-          {isAdmin && (
+          {isAdminOrLead && (
             <li>
               <Link
                 to="/users"

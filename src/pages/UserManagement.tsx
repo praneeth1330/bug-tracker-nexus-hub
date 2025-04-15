@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/data-table";
@@ -81,6 +82,12 @@ const UserManagement = () => {
   const handleRoleChange = async (userId: string, newRole: string) => {
     try {
       console.log(`Starting role update for user ${userId} to ${newRole}`);
+      
+      // Only admins can change roles
+      if (profile?.role !== 'admin') {
+        toast.error('Only administrators can change user roles');
+        return;
+      }
       
       // Get the current user before making changes for potential rollback
       const { data: currentProfile, error: fetchError } = await supabase
@@ -196,8 +203,9 @@ const UserManagement = () => {
       cell: (user: UserWithProfile) => {
         const role = user.profile?.role || 'developer';
         
-        // Don't allow changing own role
+        // Don't allow changing own role or if current user is not admin
         const isCurrentUser = profile?.id === user.id;
+        const isAdmin = profile?.role === 'admin';
         
         return (
           <div className="flex items-center gap-2">
@@ -210,7 +218,7 @@ const UserManagement = () => {
               {role}
             </Badge>
             
-            {!isCurrentUser && (
+            {!isCurrentUser && isAdmin && (
               <select 
                 className="text-xs border rounded px-1 py-0.5 ml-2"
                 value={role}

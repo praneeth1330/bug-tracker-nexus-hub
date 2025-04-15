@@ -22,7 +22,15 @@ import UserManagement from "./pages/UserManagement";
 import { useUser } from "./hooks/use-user";
 
 // Authentication guard component
-const ProtectedRoute = ({ children, adminOnly = false }: { children: React.ReactNode, adminOnly?: boolean }) => {
+const ProtectedRoute = ({ 
+  children, 
+  adminOnly = false, 
+  adminOrLeadOnly = false 
+}: { 
+  children: React.ReactNode, 
+  adminOnly?: boolean,
+  adminOrLeadOnly?: boolean 
+}) => {
   const { user, profile, loading } = useUser();
   
   // Show loading or redirect while checking auth
@@ -37,6 +45,11 @@ const ProtectedRoute = ({ children, adminOnly = false }: { children: React.React
   
   // Admin route check
   if (adminOnly && profile?.role !== 'admin') {
+    return <Navigate to="/dashboard" replace />;
+  }
+  
+  // Admin or lead route check
+  if (adminOrLeadOnly && profile?.role !== 'admin' && profile?.role !== 'lead') {
     return <Navigate to="/dashboard" replace />;
   }
   
@@ -102,7 +115,7 @@ const App = () => (
                 </ProtectedRoute>
               } />
               <Route path="/users" element={
-                <ProtectedRoute adminOnly={true}>
+                <ProtectedRoute adminOrLeadOnly={true}>
                   <UserManagement />
                 </ProtectedRoute>
               } />
