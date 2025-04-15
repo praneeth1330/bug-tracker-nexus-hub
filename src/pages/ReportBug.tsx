@@ -1,5 +1,5 @@
 
-import BugReportForm from "@/components/bugs/BugReportForm";
+import { BugReportForm } from "@/components/bugs/BugReportForm";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";

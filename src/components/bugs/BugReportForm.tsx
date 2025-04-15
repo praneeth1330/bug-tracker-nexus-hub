@@ -11,8 +11,21 @@ import { useToast } from '@/hooks/use-toast';
 import { useUser } from '@/hooks/use-user';
 import { BugStatus, BugPriority } from '@/types';
 import { supabase } from '@/integrations/supabase/client';
-import { MultiSelect } from './MultiSelect';
 import { FileInput } from './FileInput';
+
+const BugStatusValues = {
+  OPEN: 'open',
+  IN_PROGRESS: 'in-progress',
+  RESOLVED: 'resolved',
+  CLOSED: 'closed',
+} as const;
+
+const BugPriorityValues = {
+  LOW: 'low',
+  MEDIUM: 'medium',
+  HIGH: 'high',
+  CRITICAL: 'critical',
+} as const;
 
 const bugFormSchema = z.object({
   title: z.string().min(3, {
@@ -21,8 +34,18 @@ const bugFormSchema = z.object({
   description: z.string().min(10, {
     message: "Description must be at least 10 characters.",
   }),
-  status: z.enum([BugStatus.OPEN, BugStatus.IN_PROGRESS, BugStatus.RESOLVED, BugStatus.CLOSED]),
-  priority: z.enum([BugPriority.LOW, BugPriority.MEDIUM, BugPriority.HIGH, BugPriority.CRITICAL]),
+  status: z.enum([
+    BugStatusValues.OPEN, 
+    BugStatusValues.IN_PROGRESS, 
+    BugStatusValues.RESOLVED, 
+    BugStatusValues.CLOSED
+  ]),
+  priority: z.enum([
+    BugPriorityValues.LOW, 
+    BugPriorityValues.MEDIUM, 
+    BugPriorityValues.HIGH, 
+    BugPriorityValues.CRITICAL
+  ]),
   project_id: z.string().optional(),
   team_id: z.string().optional(),
   assignee_id: z.string().optional(),
@@ -49,8 +72,8 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
     defaultValues: {
       title: "",
       description: "",
-      status: BugStatus.OPEN,
-      priority: BugPriority.MEDIUM,
+      status: BugStatusValues.OPEN,
+      priority: BugPriorityValues.MEDIUM,
     },
   });
   
@@ -74,7 +97,11 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
   
   const handleSubmit = async (values: BugFormValues) => {
     if (!currentUser) {
-      toast.error("You must be logged in to report a bug");
+      toast({
+        variant: "destructive",
+        title: "Authentication Error",
+        description: "You must be logged in to report a bug",
+      });
       return;
     }
     
@@ -86,10 +113,10 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
       const bugId = `BUG-${timestamp.toString().slice(-6)}`;
       
       // Insert the bug with our generated ID
-      const { data: bugData, error: bugError } = await supabase
+      const { error: bugError } = await supabase
         .from('bugs')
         .insert({
-          id: bugId, // Add the ID field here
+          id: bugId,
           title: values.title,
           description: values.description,
           status: values.status,
@@ -102,15 +129,13 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
           expected_result: values.expected_result || null,
           actual_result: values.actual_result || null,
           reporter_id: currentUser.id
-        })
-        .select('id')
-        .single();
+        });
         
       if (bugError) {
         throw bugError;
       }
       
-      console.log("Bug created successfully:", bugData);
+      console.log("Bug created successfully:", bugId);
       
       // Check if storage bucket exists or create it first
       const { data: buckets } = await supabase
@@ -128,14 +153,18 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
           
         if (bucketError) {
           console.error("Error creating bucket:", bucketError);
-          toast.error("Failed to create storage bucket");
+          toast({
+            variant: "destructive",
+            title: "Storage Error",
+            description: "Failed to create storage bucket"
+          });
         }
       }
       
       // Upload attachments if any
       if (values.attachments && values.attachments.length > 0) {
         const uploadPromises = values.attachments.map(async (file) => {
-          const fileName = `${bugData.id}/${Date.now()}-${file.name}`;
+          const fileName = `${bugId}/${Date.now()}-${file.name}`;
           const { error: uploadError, data } = await supabase.storage
             .from('bug_attachments')
             .upload(fileName, file);
@@ -152,7 +181,7 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
           const { error: attachmentError } = await supabase
             .from('attachments')
             .insert({
-              bug_id: bugData.id,
+              bug_id: bugId,
               name: file.name,
               url: publicUrl,
               type: file.type,
@@ -170,14 +199,21 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
           await Promise.all(uploadPromises);
         } catch (uploadError: any) {
           console.error("Error uploading file:", uploadError);
-          toast.error(`Failed to upload file: ${uploadError.message}`);
+          toast({
+            variant: "destructive",
+            title: "Upload Error",
+            description: `Failed to upload file: ${uploadError.message}`
+          });
           // Continue execution as the bug was created successfully
         }
       }
       
       form.reset();
       setStatus('success');
-      toast.success("Bug report submitted successfully!");
+      toast({
+        title: "Success",
+        description: "Bug report submitted successfully!"
+      });
       
       // Navigate after a short delay to allow the success toast to be seen
       setTimeout(() => {
@@ -186,7 +222,11 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
     } catch (error: any) {
       console.error("Error submitting bug report:", error);
       setStatus('error');
-      toast.error(`Failed to submit bug report: ${error.message || "Unknown error"}`);
+      toast({
+        variant: "destructive",
+        title: "Submission Error",
+        description: `Failed to submit bug report: ${error.message || "Unknown error"}`
+      });
     }
   };
 
@@ -245,10 +285,10 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
-                    <SelectItem value={BugStatus.OPEN}>Open</SelectItem>
-                    <SelectItem value={BugStatus.IN_PROGRESS}>In Progress</SelectItem>
-                    <SelectItem value={BugStatus.RESOLVED}>Resolved</SelectItem>
-                    <SelectItem value={BugStatus.CLOSED}>Closed</SelectItem>
+                    <SelectItem value={BugStatusValues.OPEN}>Open</SelectItem>
+                    <SelectItem value={BugStatusValues.IN_PROGRESS}>In Progress</SelectItem>
+                    <SelectItem value={BugStatusValues.RESOLVED}>Resolved</SelectItem>
+                    <SelectItem value={BugStatusValues.CLOSED}>Closed</SelectItem>
                   </SelectContent>
                 </Select>
                 <FormDescription>
@@ -272,10 +312,10 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
-                    <SelectItem value={BugPriority.LOW}>Low</SelectItem>
-                    <SelectItem value={BugPriority.MEDIUM}>Medium</SelectItem>
-                    <SelectItem value={BugPriority.HIGH}>High</SelectItem>
-                    <SelectItem value={BugPriority.CRITICAL}>Critical</SelectItem>
+                    <SelectItem value={BugPriorityValues.LOW}>Low</SelectItem>
+                    <SelectItem value={BugPriorityValues.MEDIUM}>Medium</SelectItem>
+                    <SelectItem value={BugPriorityValues.HIGH}>High</SelectItem>
+                    <SelectItem value={BugPriorityValues.CRITICAL}>Critical</SelectItem>
                   </SelectContent>
                 </Select>
                 <FormDescription>
