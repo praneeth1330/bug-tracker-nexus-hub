@@ -37,6 +37,15 @@ type UserWithProfile = {
   } | null;
 };
 
+// Define the profile type for proper typing
+type Profile = {
+  id: string;
+  name: string;
+  role: string;
+  avatar: string | null;
+  [key: string]: any; // For any other fields that might be in the profile
+};
+
 // Define the user data type from RPC function
 type UserData = {
   id: string;
@@ -68,7 +77,7 @@ const UserManagement = () => {
         if (profilesError) throw profilesError;
         
         // Create a map of profiles by ID for easy lookup
-        const profilesMap = new Map();
+        const profilesMap = new Map<string, Profile>();
         profiles?.forEach(profile => {
           profilesMap.set(profile.id, profile);
         });
