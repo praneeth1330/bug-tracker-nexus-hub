@@ -132,12 +132,11 @@ const UserManagement = () => {
     {
       header: "Name",
       accessorKey: "profile.name",
-      cell: ({ row }: { row: { original: UserWithProfile } }) => {
-        const userData = row.original;
+      cell: (user: UserWithProfile) => {
         return (
           <div>
-            {userData.profile?.name || 'Unknown'}
-            <div className="text-xs text-muted-foreground">{userData.email}</div>
+            {user.profile?.name || 'Unknown'}
+            <div className="text-xs text-muted-foreground">{user.email}</div>
           </div>
         );
       }
@@ -145,12 +144,11 @@ const UserManagement = () => {
     {
       header: "Role",
       accessorKey: "profile.role",
-      cell: ({ row }: { row: { original: UserWithProfile } }) => {
-        const userData = row.original;
-        const role = userData.profile?.role || 'developer';
+      cell: (user: UserWithProfile) => {
+        const role = user.profile?.role || 'developer';
         
         // Don't allow changing own role
-        const isCurrentUser = profile?.id === userData.id;
+        const isCurrentUser = profile?.id === user.id;
         
         return (
           <div className="flex items-center gap-2">
@@ -167,7 +165,7 @@ const UserManagement = () => {
               <select 
                 className="text-xs border rounded px-1 py-0.5 ml-2"
                 value={role}
-                onChange={(e) => handleRoleChange(userData.id, e.target.value)}
+                onChange={(e) => handleRoleChange(user.id, e.target.value)}
               >
                 <option value="developer">developer</option>
                 <option value="qa">qa</option>
@@ -182,11 +180,10 @@ const UserManagement = () => {
     {
       header: "Joined",
       accessorKey: "created_at",
-      cell: ({ row }: { row: { original: UserWithProfile } }) => {
-        const userData = row.original;
+      cell: (user: UserWithProfile) => {
         return (
           <div className="text-sm">
-            {format(new Date(userData.created_at), 'MMM d, yyyy')}
+            {format(new Date(user.created_at), 'MMM d, yyyy')}
           </div>
         );
       }
@@ -195,13 +192,12 @@ const UserManagement = () => {
       header: "Actions",
       accessorKey: "actions",
       enableSorting: false,
-      cell: ({ row }: { row: { original: UserWithProfile } }) => {
-        const userData = row.original;
+      cell: (user: UserWithProfile) => {
         return (
           <Button 
             variant="ghost" 
             size="sm" 
-            onClick={() => handleViewDetails(userData.id)}
+            onClick={() => handleViewDetails(user.id)}
           >
             View Details
           </Button>

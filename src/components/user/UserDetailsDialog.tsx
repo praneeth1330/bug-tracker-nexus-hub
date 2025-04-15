@@ -15,6 +15,7 @@ import { Loader2, User, Bug, CheckCircle, AlertTriangle, Clock } from "lucide-re
 import { format } from 'date-fns';
 import { Tables } from '@/integrations/supabase/types';
 import { supabase } from '@/integrations/supabase/client';
+import { toast } from 'sonner';
 
 type UserDetailsProps = {
   userId: string;
@@ -53,15 +54,20 @@ export function UserDetailsDialog({ userId, open, onOpenChange }: UserDetailsPro
     try {
       setLoading(true);
       
-      // Fetch user data using regular query instead of RPC function
-      const { data: userData, error: userError } = await supabase.auth
-        .admin
-        .getUserById(id);
+      // Get user details using the admin function
+      const { data: userData, error: userError } = await supabase.rpc('admin_get_user_by_id', {
+        user_id: id
+      });
       
-      if (userError || !userData) {
+      if (userError || !userData || userData.length === 0) {
         console.error('Error fetching user:', userError);
+        toast.error('Could not load user details');
+        setLoading(false);
         return;
       }
+
+      // Get the first (and only) user from the result
+      const userDetails = userData[0];
 
       const { data: profileData } = await supabase
         .from('profiles')
@@ -89,15 +95,16 @@ export function UserDetailsDialog({ userId, open, onOpenChange }: UserDetailsPro
 
       // Set full user details
       setUser({
-        id: userData.user.id,
-        email: userData.user.email || '',
-        created_at: userData.user.created_at || '',
+        id: userDetails.id,
+        email: userDetails.email,
+        created_at: userDetails.created_at,
         profile: profileData,
         stats
       });
       
     } catch (error) {
       console.error('Error in user details:', error);
+      toast.error('Failed to load user details');
     } finally {
       setLoading(false);
     }

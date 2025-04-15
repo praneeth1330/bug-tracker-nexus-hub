@@ -124,9 +124,7 @@ export function DataTable<T extends Record<string, any>>({ data, columns }: Data
                 <TableRow key={rowIndex}>
                   {columns.map((column, colIndex) => (
                     <TableCell key={colIndex}>
-                      {column.cell
-                        ? column.cell(row)
-                        : row[column.accessorKey]}
+                      {column.cell ? column.cell(row) : row[column.accessorKey]}
                     </TableCell>
                   ))}
                 </TableRow>
