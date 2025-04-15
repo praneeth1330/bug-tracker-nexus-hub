@@ -37,6 +37,13 @@ type UserWithProfile = {
   } | null;
 };
 
+// Define the user data type from RPC function
+type UserData = {
+  id: string;
+  email: string;
+  created_at: string;
+};
+
 const UserManagement = () => {
   const { toast } = useToast();
   const { user, profile } = useUser();
@@ -83,13 +90,13 @@ const UserManagement = () => {
           return;
         }
         
-        // Combine user data with profiles
-        const usersWithProfiles = userData?.map((user: any) => ({
+        // Combine user data with profiles - properly typed now
+        const usersWithProfiles = (userData as UserData[] || []).map((user) => ({
           id: user.id,
           email: user.email,
           created_at: user.created_at,
           profile: profilesMap.get(user.id) || null
-        })) || [];
+        }));
         
         setUsers(usersWithProfiles);
       } catch (error) {
