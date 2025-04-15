@@ -1,0 +1,171 @@
+
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+import { Tables } from '@/integrations/supabase/types';
+import { useToast } from '@/hooks/use-toast';
+
+type UserSettings = Tables<'user_settings'>;
+
+interface SettingsContextType {
+  settings: Partial<UserSettings>;
+  updateSettings: (newSettings: Partial<UserSettings>) => Promise<void>;
+  saveSettings: () => Promise<boolean>;
+  loading: boolean;
+}
+
+const defaultSettings: Partial<UserSettings> = {
+  language: "en",
+  timezone: "utc",
+  auto_refresh: true,
+  compact_view: false,
+  theme: "system",
+  font_size: "medium",
+  email_notifications: true,
+  push_notifications: true,
+  bug_assigned: true,
+  bug_updated: true,
+  bug_comments: true,
+  bug_resolved: false,
+};
+
+const SettingsContext = createContext<SettingsContextType>({
+  settings: defaultSettings,
+  updateSettings: async () => {},
+  saveSettings: async () => false,
+  loading: true,
+});
+
+export const useSettings = () => useContext(SettingsContext);
+
+export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [settings, setSettings] = useState<Partial<UserSettings>>(defaultSettings);
+  const [loading, setLoading] = useState(true);
+  const { toast } = useToast();
+
+  // Load settings from supabase on mount
+  useEffect(() => {
+    const fetchSettings = async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) {
+          setLoading(false);
+          return;
+        }
+        
+        const { data, error } = await supabase
+          .from("user_settings")
+          .select('*')
+          .eq('user_id', user.id)
+          .maybeSingle();
+          
+        if (data && !error) {
+          setSettings(data);
+        }
+      } catch (error) {
+        console.error("Error fetching settings:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    
+    fetchSettings();
+  }, []);
+
+  // Apply theme when settings change
+  useEffect(() => {
+    if (loading) return;
+
+    const themeMode = settings.theme || 'system';
+    
+    if (themeMode === 'dark') {
+      document.documentElement.classList.add('dark');
+    } else if (themeMode === 'light') {
+      document.documentElement.classList.remove('dark');
+    } else {
+      // System preference
+      if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    }
+
+    // Apply font size
+    if (settings.font_size) {
+      const fontSizeClass = `text-${settings.font_size}`;
+      document.documentElement.classList.remove('text-small', 'text-medium', 'text-large');
+      document.documentElement.classList.add(fontSizeClass);
+    }
+
+  }, [settings.theme, settings.font_size, loading]);
+
+  // Update theme when system preference changes
+  useEffect(() => {
+    if (settings.theme !== 'system') return;
+    
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    
+    const handleChange = (e: MediaQueryListEvent) => {
+      if (e.matches) {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    };
+    
+    mediaQuery.addEventListener('change', handleChange);
+    
+    return () => {
+      mediaQuery.removeEventListener('change', handleChange);
+    };
+  }, [settings.theme]);
+
+  const updateSettings = async (newSettings: Partial<UserSettings>) => {
+    setSettings(prev => ({ ...prev, ...newSettings }));
+  };
+
+  const saveSettings = async (): Promise<boolean> => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        toast({
+          title: "Authentication error",
+          description: "You must be logged in to save settings",
+          variant: "destructive"
+        });
+        return false;
+      }
+      
+      const { error } = await supabase
+        .from("user_settings")
+        .upsert({
+          user_id: user.id,
+          ...settings
+        }, {
+          onConflict: 'user_id'
+        });
+      
+      if (error) throw error;
+      
+      toast({
+        title: "Settings saved",
+        description: "Your settings have been saved successfully",
+      });
+      return true;
+    } catch (error) {
+      console.error("Error saving settings:", error);
+      toast({
+        title: "Error saving settings",
+        description: error instanceof Error ? error.message : "Please try again later.",
+        variant: "destructive"
+      });
+      return false;
+    }
+  };
+
+  return (
+    <SettingsContext.Provider value={{ settings, updateSettings, saveSettings, loading }}>
+      {children}
+    </SettingsContext.Provider>
+  );
+};

@@ -14,7 +14,8 @@ export const supabase = createClient<Database>(
   SUPABASE_PUBLISHABLE_KEY,
   {
     auth: {
-      persistSession: true
+      persistSession: true,
+      storageKey: 'nexusbug-auth'
     },
     global: {
       fetch: (...args: Parameters<typeof fetch>) => fetch(...args)

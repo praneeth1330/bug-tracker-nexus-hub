@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { Tables } from '@/integrations/supabase/types';
+import { useSettings } from '@/context/SettingsContext';
 
 interface LayoutProps {
   children?: ReactNode;
@@ -20,6 +21,7 @@ const Layout = ({ children }: LayoutProps) => {
   const location = useLocation();
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { settings } = useSettings();
   
   useEffect(() => {
     const checkSession = async () => {
@@ -114,7 +116,10 @@ const Layout = ({ children }: LayoutProps) => {
       )}>
         <Header title={pageTitle} userProfile={userProfile} />
         
-        <main className="flex-1 p-6 overflow-auto">
+        <main className={cn(
+          "flex-1 overflow-auto",
+          settings.compact_view ? "p-3" : "p-6"
+        )}>
           {children || <Outlet />}
         </main>
       </div>

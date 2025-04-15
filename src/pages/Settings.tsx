@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -21,107 +22,41 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/hooks/use-toast';
-import { supabase } from '@/integrations/supabase/client';
-import { Tables } from '@/integrations/supabase/types';
-
-type UserSettings = Tables<'user_settings'>;
+import { useSettings } from '@/context/SettingsContext';
 
 const Settings = () => {
   const [saving, setSaving] = useState(false);
   const { toast } = useToast();
-  const [settings, setSettings] = useState<Partial<UserSettings>>({
-    language: "en",
-    timezone: "utc",
-    auto_refresh: true,
-    compact_view: false,
-    theme: "system",
-    font_size: "medium",
-    email_notifications: true,
-    push_notifications: true,
-    bug_assigned: true,
-    bug_updated: true,
-    bug_comments: true,
-    bug_resolved: false,
-  });
-
-  useEffect(() => {
-    const fetchSettings = async () => {
-      try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
-        
-        const { data, error } = await supabase
-          .from("user_settings")
-          .select('*')
-          .eq('user_id', user.id)
-          .maybeSingle();
-          
-        if (data && !error) {
-          setSettings(data);
-        }
-      } catch (error) {
-        console.error("Error fetching settings:", error);
-      }
-    };
-    
-    fetchSettings();
-  }, []);
+  const { settings, updateSettings, saveSettings, loading } = useSettings();
 
   const handleSave = async () => {
     setSaving(true);
-    
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        toast({
-          title: "Authentication error",
-          description: "You must be logged in to save settings",
-          variant: "destructive"
-        });
-        setSaving(false);
-        return;
-      }
-      
-      const { error } = await supabase
-        .from("user_settings")
-        .upsert({
-          user_id: user.id,
-          ...settings
-        }, {
-          onConflict: 'user_id'
-        });
-      
-      if (error) throw error;
-      
-      toast({
-        title: "Settings saved",
-        description: "Your settings have been saved successfully",
-      });
-    } catch (error) {
-      console.error("Error saving settings:", error);
-      toast({
-        title: "Error saving settings",
-        description: error instanceof Error ? error.message : "Please try again later.",
-        variant: "destructive"
-      });
-    } finally {
-      setSaving(false);
+    const success = await saveSettings();
+    setSaving(false);
+    if (!success) {
+      // Error is already handled in the context with toast
+      return;
     }
   };
 
-  const handleToggle = (key: keyof UserSettings, value: boolean) => {
-    setSettings(prev => ({
-      ...prev,
-      [key]: value
-    }));
+  const handleToggle = (key: string, value: boolean) => {
+    updateSettings({ [key]: value });
   };
 
-  const handleChange = (key: keyof UserSettings, value: string) => {
-    setSettings(prev => ({
-      ...prev,
-      [key]: value
-    }));
+  const handleChange = (key: string, value: string) => {
+    updateSettings({ [key]: value });
   };
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <h2 className="text-3xl font-bold">Settings</h2>
+        <div className="flex items-center justify-center p-8">
+          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

@@ -93,6 +93,19 @@
   body {
     @apply bg-background text-foreground;
   }
+  
+  /* Font size utility classes */
+  .text-small {
+    font-size: 0.875rem;
+  }
+  
+  .text-medium {
+    font-size: 1rem;
+  }
+  
+  .text-large {
+    font-size: 1.125rem;
+  }
 }
 
 @layer components {
