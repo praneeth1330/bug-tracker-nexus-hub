@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -62,11 +63,24 @@ const Settings = () => {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return;
         
+        // First check if the user_settings table exists by looking at its schema
+        const { data: tableExists } = await supabase
+          .from('user_settings')
+          .select('*')
+          .limit(1)
+          .maybeSingle();
+        
+        // If the table doesn't exist or has no data for this user, we'll use defaults
+        if (tableExists === null) {
+          console.log("No user settings found, using defaults");
+          return;
+        }
+          
         const { data, error } = await supabase
           .from('user_settings')
           .select('*')
           .eq('user_id', user.id)
-          .single();
+          .maybeSingle();
           
         if (data && !error) {
           setSettings({

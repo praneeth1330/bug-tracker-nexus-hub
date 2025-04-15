@@ -72,10 +72,7 @@ const BugReportForm = () => {
   const navigate = useNavigate();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [attachments, setAttachments] = useState<File[]>([]);
-  const [isRecording, setIsRecording] = useState(false);
   const [screenRecording, setScreenRecording] = useState<Blob | null>(null);
-  const [mediaRecorder, setMediaRecorder] = useState<MediaRecorder | null>(null);
-  const [recordedChunks, setRecordedChunks] = useState<BlobPart[]>([]);
   const [previewImages, setPreviewImages] = useState<{file: File, url: string}[]>([]);
   const [selectedImage, setSelectedImage] = useState<{file: File, url: string} | null>(null);
   const [annotatedImages, setAnnotatedImages] = useState<{file: File, annotatedUrl: string}[]>([]);
@@ -213,7 +210,7 @@ const BugReportForm = () => {
       console.error("Error reporting bug:", error);
       toast({
         title: "Error reporting bug",
-        description: "Please try again later.",
+        description: error instanceof Error ? error.message : "Please try again later.",
         variant: "destructive",
       });
     } finally {
@@ -247,63 +244,6 @@ const BugReportForm = () => {
     }
     
     setAnnotatedImages(prev => prev.filter(p => p.file !== removedFile));
-  };
-  
-  const startScreenRecording = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({ 
-        video: { cursor: "always" as any },
-        audio: true 
-      });
-      
-      const recorder = new MediaRecorder(stream);
-      const chunks: BlobPart[] = [];
-      
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) {
-          chunks.push(e.data);
-          setRecordedChunks([...chunks]);
-        }
-      };
-      
-      recorder.onstop = () => {
-        const blob = new Blob(chunks, { type: 'video/webm' });
-        setScreenRecording(blob);
-        setIsRecording(false);
-        
-        const file = new File([blob], `screen-recording-${Date.now()}.webm`, { type: 'video/webm' });
-        setAttachments(prev => [...prev, file]);
-        
-        stream.getTracks().forEach(track => track.stop());
-      };
-      
-      recorder.start(1000);
-      setMediaRecorder(recorder);
-      setIsRecording(true);
-      
-      toast({
-        title: "Screen recording started",
-        description: "Recording your screen. Click Stop when done.",
-      });
-      
-    } catch (error) {
-      console.error("Error starting screen recording:", error);
-      toast({
-        title: "Screen recording failed",
-        description: "Could not access your screen.",
-        variant: "destructive",
-      });
-    }
-  };
-  
-  const stopScreenRecording = () => {
-    if (mediaRecorder) {
-      mediaRecorder.stop();
-      toast({
-        title: "Screen recording stopped",
-        description: "Your recording has been saved.",
-      });
-    }
   };
   
   const selectImageForAnnotation = (image: {file: File, url: string}) => {
