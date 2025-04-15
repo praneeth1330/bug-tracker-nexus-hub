@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from 'react';
 import {
   Dialog,
@@ -54,20 +53,25 @@ export function UserDetailsDialog({ userId, open, onOpenChange }: UserDetailsPro
     try {
       setLoading(true);
       
-      // Get user details using the get_user_by_id function from public schema
-      const { data: userData, error: userError } = await supabase.rpc('get_user_by_id', {
-        user_id: id
-      });
+      // Use the get_users function instead, and filter the result client-side
+      const { data: allUsers, error: userError } = await supabase.rpc('get_users');
       
-      if (userError || !userData || userData.length === 0) {
-        console.error('Error fetching user:', userError);
+      if (userError || !allUsers) {
+        console.error('Error fetching users:', userError);
         toast.error('Could not load user details');
         setLoading(false);
         return;
       }
-
-      // Get the first (and only) user from the result
-      const userDetails = userData[0];
+      
+      // Find the specific user by ID
+      const userDetails = allUsers.find(user => user.id === id);
+      
+      if (!userDetails) {
+        console.error('User not found');
+        toast.error('User not found');
+        setLoading(false);
+        return;
+      }
 
       const { data: profileData } = await supabase
         .from('profiles')
@@ -287,4 +291,3 @@ export function UserDetailsDialog({ userId, open, onOpenChange }: UserDetailsPro
     </Dialog>
   );
 }
-
