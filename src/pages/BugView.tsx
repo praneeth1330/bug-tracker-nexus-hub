@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -39,16 +38,19 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-// Define the real current user by fetching the user session
-// This will store the actual authenticated user ID
 const getCurrentUser = async () => {
   const { data } = await supabase.auth.getSession();
   if (data.session) {
-    const { data: profileData } = await supabase
+    const { data: profileData, error } = await supabase
       .from('profiles')
       .select('*')
       .eq('id', data.session.user.id)
       .single();
+      
+    if (error) {
+      console.error('Error fetching profile:', error);
+      return null;
+    }
       
     return {
       id: data.session.user.id,
@@ -71,7 +73,7 @@ interface BugComment {
   user?: {
     id: string;
     name: string;
-    avatar?: string;
+    avatar?: string | null;
     role: string;
   };
 }
@@ -87,10 +89,9 @@ const BugView = () => {
     name: string;
     email: string;
     role: string;
-    avatar?: string;
+    avatar?: string | null;
   } | null>(null);
 
-  // Fetch current user when component mounts
   useEffect(() => {
     const fetchUser = async () => {
       try {
@@ -98,7 +99,6 @@ const BugView = () => {
         if (user) {
           setCurrentUser(user);
         } else {
-          // Handle case where user is not authenticated
           toast.error('You must be logged in to view this page');
           navigate('/auth');
         }
@@ -111,7 +111,6 @@ const BugView = () => {
     fetchUser();
   }, [navigate]);
 
-  // Status colors
   const statusColors = {
     'open': 'bg-yellow-100 text-yellow-800 border-yellow-200',
     'in-progress': 'bg-blue-100 text-blue-800 border-blue-200',
@@ -121,7 +120,6 @@ const BugView = () => {
     'reopened': 'bg-orange-100 text-orange-800 border-orange-200',
   };
 
-  // Priority colors
   const priorityColors = {
     'low': 'bg-green-100 text-green-800 border-green-200',
     'medium': 'bg-orange-100 text-orange-800 border-orange-200',
@@ -131,7 +129,6 @@ const BugView = () => {
 
   const fetchBug = async () => {
     try {
-      // First, fetch the bug data
       const { data: bug, error: bugError } = await supabase
         .from('bugs')
         .select('*')
@@ -140,7 +137,6 @@ const BugView = () => {
 
       if (bugError) throw bugError;
       
-      // Fetch reporter and assignee data
       const userIds = [bug.reporter_id];
       if (bug.assignee_id) {
         userIds.push(bug.assignee_id);
@@ -153,7 +149,6 @@ const BugView = () => {
       
       if (profilesError) throw profilesError;
       
-      // Fetch project data
       let project = null;
       if (bug.project_id) {
         const { data: projectData, error: projectError } = await supabase
@@ -167,12 +162,12 @@ const BugView = () => {
         }
       }
       
-      const reporter = profiles.find(p => p.id === bug.reporter_id) || { 
-        id: bug.reporter_id, name: "Unknown User", role: "developer" 
+      const reporter = profiles?.find(p => p.id === bug.reporter_id) || { 
+        id: bug.reporter_id, name: "Unknown User", role: "developer", avatar: null 
       };
       
       const assignee = bug.assignee_id 
-        ? profiles.find(p => p.id === bug.assignee_id) 
+        ? profiles?.find(p => p.id === bug.assignee_id) 
         : null;
       
       return {
@@ -189,7 +184,6 @@ const BugView = () => {
 
   const fetchComments = async () => {
     try {
-      // Fetch comments for this bug
       const { data: comments, error: commentsError } = await supabase
         .from('bug_comments')
         .select('*')
@@ -198,7 +192,6 @@ const BugView = () => {
       
       if (commentsError) throw commentsError;
       
-      // If we have comments, fetch the users who wrote them
       if (comments && comments.length > 0) {
         const userIds = [...new Set(comments.map(c => c.user_id))];
         
@@ -209,9 +202,8 @@ const BugView = () => {
         
         if (usersError) throw usersError;
         
-        // Map users to comments
         const commentsWithUsers = comments.map(comment => {
-          const user = users.find(u => u.id === comment.user_id);
+          const user = users?.find(u => u.id === comment.user_id);
           return {
             ...comment,
             user: user ? {
@@ -233,7 +225,6 @@ const BugView = () => {
     }
   };
 
-  // Fetch bug data
   const { 
     data: bug, 
     isLoading: bugLoading, 
@@ -243,7 +234,6 @@ const BugView = () => {
     queryFn: fetchBug
   });
 
-  // Fetch comments
   const { 
     data: comments, 
     isLoading: commentsLoading 
@@ -252,7 +242,6 @@ const BugView = () => {
     queryFn: fetchComments
   });
 
-  // Add comment mutation
   const addCommentMutation = useMutation({
     mutationFn: async (commentContent: string) => {
       if (!currentUser) {
@@ -263,7 +252,7 @@ const BugView = () => {
         .from('bug_comments')
         .insert({
           bug_id: bugId as string,
-          user_id: currentUser.id, // Use the current authenticated user's ID
+          user_id: currentUser.id,
           content: commentContent
         })
         .select();
@@ -281,7 +270,6 @@ const BugView = () => {
     }
   });
 
-  // Update bug status mutation
   const updateBugStatusMutation = useMutation({
     mutationFn: async (status: BugStatus) => {
       const { data, error } = await supabase
@@ -302,7 +290,6 @@ const BugView = () => {
     }
   });
 
-  // Assign to me mutation
   const assignToMeMutation = useMutation({
     mutationFn: async () => {
       if (!currentUser) {
@@ -312,7 +299,7 @@ const BugView = () => {
       const { data, error } = await supabase
         .from('bugs')
         .update({ 
-          assignee_id: currentUser.id, // Use the current authenticated user's ID
+          assignee_id: currentUser.id,
           updated_at: new Date().toISOString() 
         })
         .eq('id', bugId as string)
@@ -330,7 +317,6 @@ const BugView = () => {
     }
   });
 
-  // Delete bug mutation
   const deleteBugMutation = useMutation({
     mutationFn: async () => {
       const { error } = await supabase
@@ -378,7 +364,6 @@ const BugView = () => {
     addCommentMutation.mutate(comment);
   };
 
-  // Format date for display
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
     return new Intl.DateTimeFormat("en-US", {
@@ -550,7 +535,7 @@ const BugView = () => {
                     <div key={comment.id} className="flex gap-4">
                       <Avatar className="h-10 w-10">
                         {comment.user?.avatar ? (
-                          <AvatarImage src={comment.user?.avatar} alt={comment.user?.name || 'User'} />
+                          <AvatarImage src={comment.user.avatar} alt={comment.user?.name || 'User'} />
                         ) : (
                           <AvatarFallback>
                             {comment.user?.name?.charAt(0) || 'U'}
@@ -614,7 +599,7 @@ const BugView = () => {
                   <div className="flex items-center gap-2 mt-1">
                     <Avatar className="h-6 w-6">
                       {bug.reporter?.avatar ? (
-                        <AvatarImage src={bug.reporter?.avatar} alt={bug.reporter?.name || 'Reporter'} />
+                        <AvatarImage src={bug.reporter.avatar} alt={bug.reporter?.name || 'Reporter'} />
                       ) : (
                         <AvatarFallback>{bug.reporter?.name?.charAt(0) || 'R'}</AvatarFallback>
                       )}
@@ -632,7 +617,7 @@ const BugView = () => {
                       <>
                         <Avatar className="h-6 w-6">
                           {bug.assignee?.avatar ? (
-                            <AvatarImage src={bug.assignee?.avatar} alt={bug.assignee?.name || 'Assignee'} />
+                            <AvatarImage src={bug.assignee.avatar} alt={bug.assignee?.name || 'Assignee'} />
                           ) : (
                             <AvatarFallback>{bug.assignee?.name?.charAt(0) || 'A'}</AvatarFallback>
                           )}
@@ -729,7 +714,6 @@ const BugView = () => {
         </div>
       </div>
       
-      {/* Delete confirmation dialog */}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
