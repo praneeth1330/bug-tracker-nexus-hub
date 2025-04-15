@@ -37,7 +37,8 @@ import {
   Upload,
   Download,
   XCircle,
-  File
+  File,
+  Activity
 } from 'lucide-react';
 import { toast } from "sonner";
 import { Bug, BugStatus, BugPriority } from '@/types';
@@ -52,6 +53,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { FileInput } from '@/components/bugs/FileInput';
+import { ActivityLog } from '@/components/activity/ActivityLog';
 
 const getCurrentUser = async () => {
   const { data } = await supabase.auth.getSession();
@@ -132,6 +134,8 @@ const BugView = () => {
   const [assigneeDialogOpen, setAssigneeDialogOpen] = useState(false);
   const [selectedAssigneeId, setSelectedAssigneeId] = useState<string>("");
   const [availableUsers, setAvailableUsers] = useState<User[]>([]);
+  const [bugActivities, setBugActivities] = useState<any[]>([]);
+  const [activitiesLoading, setActivitiesLoading] = useState(false);
 
   useEffect(() => {
     const fetchUser = async () => {
@@ -323,6 +327,26 @@ const BugView = () => {
     }
   };
 
+  const fetchBugActivities = async (bugId: string) => {
+    try {
+      setActivitiesLoading(true);
+      
+      const { data, error } = await supabase
+        .rpc('get_bug_activities', { p_bug_id: bugId });
+        
+      if (error) throw error;
+      setBugActivities(data || []);
+      
+      return data || [];
+    } catch (error) {
+      console.error("Error fetching bug activities:", error);
+      toast.error("Failed to load bug activities");
+      return [];
+    } finally {
+      setActivitiesLoading(false);
+    }
+  };
+
   const { 
     data: bug, 
     isLoading: bugLoading, 
@@ -346,6 +370,15 @@ const BugView = () => {
   } = useQuery({
     queryKey: ['bug-attachments', bugId],
     queryFn: fetchAttachments
+  });
+
+  const { 
+    data: activities, 
+    refetch: refetchActivities 
+  } = useQuery({
+    queryKey: ['bug-activities', bugId],
+    queryFn: () => fetchBugActivities(bugId as string),
+    enabled: !!bugId
   });
 
   const addCommentMutation = useMutation({
@@ -433,6 +466,7 @@ const BugView = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bug', bugId] });
+      refetchActivities();
       toast.success('Bug status updated');
     },
     onError: (error) => {
@@ -453,6 +487,7 @@ const BugView = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bug', bugId] });
+      refetchActivities();
       toast.success('Bug priority updated');
     },
     onError: (error) => {
@@ -480,6 +515,7 @@ const BugView = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bug', bugId] });
+      refetchActivities();
       toast.success('Bug assigned to you');
     },
     onError: (error) => {
@@ -507,6 +543,7 @@ const BugView = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bug', bugId] });
+      refetchActivities();
       setAssigneeDialogOpen(false);
       setSelectedAssigneeId("");
       toast.success('Bug assigned successfully');
@@ -866,6 +903,7 @@ const BugView = () => {
                   <TabsTrigger value="details">Details</TabsTrigger>
                   <TabsTrigger value="steps">Steps to Reproduce</TabsTrigger>
                   <TabsTrigger value="attachments">Attachments</TabsTrigger>
+                  <TabsTrigger value="activity">Activity</TabsTrigger>
                 </TabsList>
                 <TabsContent value="details" className="pt-4 space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1007,6 +1045,15 @@ const BugView = () => {
                         </DialogFooter>
                       </DialogContent>
                     </Dialog>
+                  </div>
+                </TabsContent>
+                <TabsContent value="activity" className="pt-4">
+                  <div className="space-y-4">
+                    <ActivityLog 
+                      activities={activities || []} 
+                      loading={activitiesLoading} 
+                      emptyMessage="No activity has been recorded for this bug yet."
+                    />
                   </div>
                 </TabsContent>
               </Tabs>
@@ -1265,6 +1312,27 @@ const BugView = () => {
                 >
                   <Trash2 className="h-4 w-4 mr-1" /> Delete Bug
                 </Button>
+              )}
+            </CardContent>
+          </Card>
+          
+          <Card>
+            <CardHeader className="flex flex-row items-center">
+              <CardTitle className="flex-1">Recent Activity</CardTitle>
+              <Activity className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent className="max-h-64 overflow-y-auto">
+              <ActivityLog 
+                activities={(activities || []).slice(0, 5)} 
+                loading={activitiesLoading} 
+                emptyMessage="No activity recorded yet."
+              />
+              {activities && activities.length > 5 && (
+                <div className="text-center mt-4">
+                  <Button variant="ghost" size="sm" onClick={() => document.querySelector('[value="activity"]')?.dispatchEvent(new MouseEvent('click'))}>
+                    View All Activities
+                  </Button>
+                </div>
               )}
             </CardContent>
           </Card>

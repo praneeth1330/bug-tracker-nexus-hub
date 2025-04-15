@@ -57,6 +57,41 @@ export type Database = {
           },
         ]
       }
+      bug_activities: {
+        Row: {
+          activity_data: Json | null
+          activity_type: string
+          bug_id: string
+          created_at: string
+          id: string
+          user_id: string
+        }
+        Insert: {
+          activity_data?: Json | null
+          activity_type: string
+          bug_id: string
+          created_at?: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          activity_data?: Json | null
+          activity_type?: string
+          bug_id?: string
+          created_at?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bug_activities_bug_id_fkey"
+            columns: ["bug_id"]
+            isOneToOne: false
+            referencedRelation: "bugs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       bug_comments: {
         Row: {
           bug_id: string
@@ -351,9 +386,67 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      bug_activities_with_users: {
+        Row: {
+          activity_data: Json | null
+          activity_type: string | null
+          bug_id: string | null
+          created_at: string | null
+          id: string | null
+          user_avatar: string | null
+          user_id: string | null
+          user_name: string | null
+          user_role: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bug_activities_bug_id_fkey"
+            columns: ["bug_id"]
+            isOneToOne: false
+            referencedRelation: "bugs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
+      add_bug_activity: {
+        Args: {
+          p_bug_id: string
+          p_user_id: string
+          p_activity_type: string
+          p_activity_data?: Json
+        }
+        Returns: string
+      }
+      get_bug_activities: {
+        Args: { p_bug_id: string }
+        Returns: {
+          id: string
+          bug_id: string
+          user_id: string
+          activity_type: string
+          activity_data: Json
+          created_at: string
+          user_name: string
+          user_avatar: string
+          user_role: string
+        }[]
+      }
+      get_user_activities: {
+        Args: { p_user_id: string }
+        Returns: {
+          id: string
+          bug_id: string
+          user_id: string
+          activity_type: string
+          activity_data: Json
+          created_at: string
+          user_name: string
+          user_avatar: string
+          user_role: string
+        }[]
+      }
       get_users: {
         Args: Record<PropertyKey, never>
         Returns: {

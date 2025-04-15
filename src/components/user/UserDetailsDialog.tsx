@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from 'react';
 import {
   Dialog,
@@ -15,6 +16,7 @@ import { format } from 'date-fns';
 import { Tables } from '@/integrations/supabase/types';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { ActivityLog } from '@/components/activity/ActivityLog';
 
 type UserDetailsProps = {
   userId: string;
@@ -38,9 +40,23 @@ type UserFullDetails = {
   stats: UserStats;
 };
 
+type UserActivity = {
+  id: string;
+  bug_id: string;
+  user_id: string;
+  activity_type: string;
+  activity_data: any;
+  created_at: string;
+  user_name: string;
+  user_avatar: string | null;
+  user_role: string;
+};
+
 export function UserDetailsDialog({ userId, open, onOpenChange }: UserDetailsProps) {
   const [user, setUser] = useState<UserFullDetails | null>(null);
   const [loading, setLoading] = useState(true);
+  const [activities, setActivities] = useState<UserActivity[]>([]);
+  const [activitiesLoading, setActivitiesLoading] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
 
   useEffect(() => {
@@ -48,6 +64,12 @@ export function UserDetailsDialog({ userId, open, onOpenChange }: UserDetailsPro
       fetchUserDetails(userId);
     }
   }, [open, userId]);
+
+  useEffect(() => {
+    if (open && userId && activeTab === "activity") {
+      fetchUserActivities(userId);
+    }
+  }, [open, userId, activeTab]);
 
   const fetchUserDetails = async (id: string) => {
     try {
@@ -114,6 +136,29 @@ export function UserDetailsDialog({ userId, open, onOpenChange }: UserDetailsPro
     }
   };
 
+  const fetchUserActivities = async (id: string) => {
+    try {
+      setActivitiesLoading(true);
+      
+      // Fetch user activities using the function we created
+      const { data: userActivities, error } = await supabase.rpc('get_user_activities', { p_user_id: id });
+      
+      if (error) {
+        console.error('Error fetching user activities:', error);
+        toast.error('Could not load user activities');
+        return;
+      }
+      
+      setActivities(userActivities || []);
+      
+    } catch (error) {
+      console.error('Error fetching user activities:', error);
+      toast.error('Failed to load user activities');
+    } finally {
+      setActivitiesLoading(false);
+    }
+  };
+
   // Get initials for avatar fallback
   const getInitials = (name: string) => {
     return name
@@ -157,9 +202,10 @@ export function UserDetailsDialog({ userId, open, onOpenChange }: UserDetailsPro
             </DialogHeader>
             
             <Tabs defaultValue="overview" value={activeTab} onValueChange={setActiveTab} className="w-full">
-              <TabsList className="grid grid-cols-2 mb-4">
+              <TabsList className="grid grid-cols-3 mb-4">
                 <TabsTrigger value="overview">Overview</TabsTrigger>
-                <TabsTrigger value="activity">Bug Activity</TabsTrigger>
+                <TabsTrigger value="activity">Activity</TabsTrigger>
+                <TabsTrigger value="bugs">Bug Activity</TabsTrigger>
               </TabsList>
               
               <TabsContent value="overview" className="space-y-4">
@@ -261,6 +307,21 @@ export function UserDetailsDialog({ userId, open, onOpenChange }: UserDetailsPro
               </TabsContent>
               
               <TabsContent value="activity">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Activity Log</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <ActivityLog 
+                      activities={activities} 
+                      loading={activitiesLoading} 
+                      emptyMessage="No activities recorded for this user yet."
+                    />
+                  </CardContent>
+                </Card>
+              </TabsContent>
+              
+              <TabsContent value="bugs">
                 <Card>
                   <CardHeader>
                     <CardTitle>Bug Activity</CardTitle>
