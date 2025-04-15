@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -19,14 +18,14 @@ const BugStatusValues = {
   OPEN: 'open',
   IN_PROGRESS: 'in-progress',
   RESOLVED: 'resolved',
-  CLOSED: 'closed',
+  CLOSED: 'closed'
 } as const;
 
 const BugPriorityValues = {
   LOW: 'low',
   MEDIUM: 'medium',
   HIGH: 'high',
-  CRITICAL: 'critical',
+  CRITICAL: 'critical'
 } as const;
 
 const bugFormSchema = z.object({
@@ -100,7 +99,6 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
     },
   });
   
-  // Fetch projects from the database
   useEffect(() => {
     const fetchProjects = async () => {
       const { data, error } = await supabase
@@ -123,7 +121,6 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
     fetchProjects();
   }, []);
   
-  // Fetch teams from the database
   useEffect(() => {
     const fetchTeams = async () => {
       const { data, error } = await supabase
@@ -143,7 +140,6 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
       }
     };
     
-    // Fetch all users for assignee dropdown
     const fetchUsers = async () => {
       const { data, error } = await supabase
         .from('profiles')
@@ -160,7 +156,6 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
           label: user.name
         })));
         
-        // Initially set assignees to all users
         setAssignees(data.map(user => ({
           value: user.id,
           label: user.name
@@ -172,7 +167,6 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
     fetchUsers();
   }, []);
 
-  // Update assignees based on team selection
   useEffect(() => {
     const selectedTeamId = form.watch('team_id');
     
@@ -183,7 +177,6 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
       }
       
       try {
-        // Direct query to get team members with their profiles
         const { data: memberData, error: memberError } = await supabase
           .from('team_members')
           .select('user_id')
@@ -249,11 +242,9 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
     setStatus('loading');
     
     try {
-      // Generate a bug ID with the format BUG-XXX using the current timestamp
       const timestamp = new Date().getTime();
       const bugId = `BUG-${timestamp.toString().slice(-6)}`;
       
-      // Insert the bug with our generated ID
       const { error: bugError } = await supabase
         .from('bugs')
         .insert({
@@ -278,29 +269,20 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
       
       console.log("Bug created successfully:", bugId);
       
-      // Upload attachments if any
       if (values.attachments && values.attachments.length > 0) {
-        try {
-          // Create bucket if it doesn't exist
-          await supabase.storage.createBucket('bug_attachments', {
-            public: true
-          });
-        } catch (bucketError: any) {
-          // Ignore error if bucket already exists
-          if (!bucketError.message?.includes('already exists')) {
-            console.error("Error creating bucket:", bucketError);
-          }
-        }
-        
         const uploadPromises = values.attachments.map(async (file) => {
           const fileName = `${bugId}/${Date.now()}-${file.name}`;
           
           try {
-            const { error: uploadError } = await supabase.storage
+            const { error: uploadError, data } = await supabase.storage
               .from('bug_attachments')
-              .upload(fileName, file);
+              .upload(fileName, file, {
+                cacheControl: '3600',
+                upsert: false
+              });
               
             if (uploadError) {
+              console.error("Upload error:", uploadError);
               throw uploadError;
             }
             
@@ -308,7 +290,6 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
               .from('bug_attachments')
               .getPublicUrl(fileName);
               
-            // Save attachment metadata to the database
             const { error: attachmentError } = await supabase
               .from('attachments')
               .insert({
@@ -320,6 +301,7 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
               });
               
             if (attachmentError) {
+              console.error("Attachment metadata error:", attachmentError);
               throw attachmentError;
             }
             
@@ -334,7 +316,6 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
           await Promise.all(uploadPromises);
         } catch (uploadError: any) {
           console.error("Error uploading files:", uploadError);
-          // Continue execution as the bug was created successfully
         }
       }
       
@@ -345,7 +326,6 @@ export const BugReportForm = ({ onSubmit = () => {} }: BugReportFormProps) => {
         description: "Bug report submitted successfully!"
       });
       
-      // Navigate after a short delay to allow the success toast to be seen
       setTimeout(() => {
         onSubmit();
       }, 1500);
