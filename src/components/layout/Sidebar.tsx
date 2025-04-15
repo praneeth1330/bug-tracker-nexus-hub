@@ -1,3 +1,4 @@
+
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { 
@@ -6,7 +7,8 @@ import {
   LayoutList, 
   Users, 
   Settings, 
-  FileText 
+  FileText,
+  UserCog
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Tables } from '@/integrations/supabase/types';
@@ -19,6 +21,7 @@ interface SidebarProps {
 
 const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, userProfile }) => {
   const location = useLocation();
+  const isAdmin = userProfile?.role === 'admin';
 
   return (
     <aside
@@ -110,6 +113,22 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, userProfile }) =
               <span className={collapsed ? "hidden" : "block"}>Reports</span>
             </Link>
           </li>
+          
+          {isAdmin && (
+            <li>
+              <Link
+                to="/users"
+                className={cn(
+                  "flex items-center space-x-3 rounded-md p-2 text-sm hover:bg-accent hover:text-accent-foreground",
+                  location.pathname === '/users' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'
+                )}
+              >
+                <UserCog className="h-4 w-4" />
+                <span className={collapsed ? "hidden" : "block"}>User Management</span>
+              </Link>
+            </li>
+          )}
+          
           <li>
             <Link
               to="/settings"

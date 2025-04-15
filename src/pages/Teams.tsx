@@ -1,14 +1,15 @@
-
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Plus, Users } from "lucide-react";
+import { Loader2, Plus, Users, ShieldAlert } from "lucide-react";
 import DataTable from "@/components/ui/data-table";
 import TeamDialog from "@/components/teams/TeamDialog";
 import TeamMembersDialog from "@/components/teams/TeamMembersDialog";
 import { useToast } from "@/components/ui/use-toast";
+import { useUser } from "@/hooks/use-user";
+import { cn } from "@/lib/utils";
 
 type Team = {
   id: string;
@@ -20,11 +21,14 @@ type Team = {
 
 const Teams = () => {
   const { toast } = useToast();
+  const { profile } = useUser();
   const [teams, setTeams] = useState<Team[]>([]);
   const [loading, setLoading] = useState(true);
   const [isTeamDialogOpen, setIsTeamDialogOpen] = useState(false);
   const [isMembersDialogOpen, setIsMembersDialogOpen] = useState(false);
   const [currentTeam, setCurrentTeam] = useState<Team | null>(null);
+  
+  const isAdmin = profile?.role === 'admin';
 
   const fetchTeams = async () => {
     try {
@@ -86,11 +90,29 @@ const Teams = () => {
   }, []);
 
   const handleOpenTeamDialog = (team?: Team) => {
+    if (!isAdmin) {
+      toast({
+        title: "Permission denied",
+        description: "Only admins can modify teams",
+        variant: "destructive"
+      });
+      return;
+    }
+    
     setCurrentTeam(team || null);
     setIsTeamDialogOpen(true);
   };
 
   const handleOpenMembersDialog = (team: Team) => {
+    if (!isAdmin) {
+      toast({
+        title: "Permission denied",
+        description: "Only admins can manage team members",
+        variant: "destructive"
+      });
+      return;
+    }
+    
     setCurrentTeam(team);
     setIsMembersDialogOpen(true);
   };
@@ -110,7 +132,7 @@ const Teams = () => {
       header: "Members",
       accessorKey: "member_count",
       cell: (row: Team) => (
-        <Badge variant="secondary" className="cursor-pointer hover:bg-secondary/80" onClick={() => handleOpenMembersDialog(row)}>
+        <Badge variant="secondary" className={cn("cursor-pointer hover:bg-secondary/80", isAdmin && "hover:bg-primary/20")} onClick={() => isAdmin && handleOpenMembersDialog(row)}>
           <Users className="h-3 w-3 mr-1" />
           {row.member_count}
         </Badge>
@@ -122,12 +144,21 @@ const Teams = () => {
       enableSorting: false,
       cell: (row: Team) => (
         <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={() => handleOpenTeamDialog(row)}>
-            Edit
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => handleOpenMembersDialog(row)}>
-            Manage Members
-          </Button>
+          {isAdmin ? (
+            <>
+              <Button size="sm" variant="outline" onClick={() => handleOpenTeamDialog(row)}>
+                Edit
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => handleOpenMembersDialog(row)}>
+                Manage Members
+              </Button>
+            </>
+          ) : (
+            <span className="text-sm text-muted-foreground flex items-center">
+              <ShieldAlert className="h-3 w-3 mr-1" />
+              Admin only
+            </span>
+          )}
         </div>
       )
     }
@@ -137,16 +168,22 @@ const Teams = () => {
     <div className="space-y-6">
       <div className="flex justify-between items-center">
         <h1 className="text-2xl font-bold">Teams</h1>
-        <Button onClick={() => handleOpenTeamDialog()}>
-          <Plus className="h-4 w-4 mr-2" />
-          Add Team
-        </Button>
+        {isAdmin && (
+          <Button onClick={() => handleOpenTeamDialog()}>
+            <Plus className="h-4 w-4 mr-2" />
+            Add Team
+          </Button>
+        )}
       </div>
       
       <Card>
         <CardHeader>
           <CardTitle>All Teams</CardTitle>
-          <CardDescription>Manage your organization's teams and team members</CardDescription>
+          <CardDescription>
+            {isAdmin 
+              ? "Manage your organization's teams and team members" 
+              : "View teams in your organization"}
+          </CardDescription>
         </CardHeader>
         <CardContent>
           {loading ? (

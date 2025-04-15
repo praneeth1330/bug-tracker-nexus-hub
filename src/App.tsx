@@ -17,6 +17,7 @@ import Auth from "./pages/Auth";
 import Reports from "./pages/Reports";
 import Settings from "./pages/Settings";
 import MyTasks from "./pages/MyTasks";
+import UserManagement from "./pages/UserManagement";
 
 const queryClient = new QueryClient();
 
@@ -39,6 +40,7 @@ const App = () => (
             <Route path="/my-tasks" element={<MyTasks />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/profile" element={<Profile />} />
+            <Route path="/users" element={<UserManagement />} />
           </Route>
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
