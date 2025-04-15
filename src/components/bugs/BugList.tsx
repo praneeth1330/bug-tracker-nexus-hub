@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Bug as BugType, currentUser } from "@/types";
@@ -123,10 +122,12 @@ const BugList = ({
     {
       header: "Project",
       accessorKey: "project.name",
+      cell: (row: BugType) => row.project?.name || "—",
     },
     {
       header: "Reporter",
       accessorKey: "reporter.name",
+      cell: (row: BugType) => row.reporter?.name || "—",
     },
     {
       header: "Created",
@@ -195,17 +196,30 @@ const BugList = ({
         )}
       </CardHeader>
       <CardContent>
-        <DataTable data={displayBugs} columns={columns} />
-        {limitRows && bugs.length > limitRows && (
-          <div className="mt-4 flex justify-center">
-            <Button
-              variant="outline"
-              className="w-full"
-              onClick={() => navigate("/bugs")}
-            >
-              View All Bugs <ExternalLink className="ml-2 h-4 w-4" />
-            </Button>
+        {bugs.length === 0 ? (
+          <div className="text-center py-8 text-muted-foreground">
+            <p>No bugs found.</p>
+            {showAddButton && (
+              <Button variant="outline" onClick={handleAddBug} className="mt-4">
+                <Plus className="mr-2 h-4 w-4" /> Report a bug
+              </Button>
+            )}
           </div>
+        ) : (
+          <>
+            <DataTable data={displayBugs} columns={columns} />
+            {limitRows && bugs.length > limitRows && (
+              <div className="mt-4 flex justify-center">
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => navigate("/bugs")}
+                >
+                  View All Bugs <ExternalLink className="ml-2 h-4 w-4" />
+                </Button>
+              </div>
+            )}
+          </>
         )}
       </CardContent>
     </Card>
