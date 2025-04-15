@@ -395,8 +395,12 @@ const BugView = () => {
           content: commentContent
         })
         .select();
-        
+      
       if (error) throw error;
+      
+      if (data?.[0]?.id) {
+        await trackCommentActivity(bugId as string, currentUser.id, data[0].id, commentContent);
+      }
       
       if (commentFiles && commentFiles.length > 0 && data?.[0]?.id) {
         const commentId = data[0].id;
@@ -511,6 +515,19 @@ const BugView = () => {
         .select();
         
       if (error) throw error;
+      
+      const previousAssigneeId = bug?.assignee_id;
+      const previousAssigneeName = bug?.assignee?.name;
+      
+      await trackAssigneeChangeActivity(
+        bugId as string, 
+        currentUser.id, 
+        previousAssigneeId || null, 
+        currentUser.id,
+        previousAssigneeName,
+        currentUser.name
+      );
+      
       return data;
     },
     onSuccess: () => {
@@ -529,6 +546,9 @@ const BugView = () => {
         throw new Error('No user selected');
       }
       
+      const selectedUser = availableUsers.find(user => user.id === userId);
+      const selectedUserName = selectedUser?.name;
+      
       const { data, error } = await supabase
         .from('bugs')
         .update({ 
@@ -539,6 +559,19 @@ const BugView = () => {
         .select();
         
       if (error) throw error;
+      
+      const previousAssigneeId = bug?.assignee_id;
+      const previousAssigneeName = bug?.assignee?.name;
+      
+      await trackAssigneeChangeActivity(
+        bugId as string, 
+        currentUser.id, 
+        previousAssigneeId || null, 
+        userId,
+        previousAssigneeName,
+        selectedUserName
+      );
+      
       return data;
     },
     onSuccess: () => {

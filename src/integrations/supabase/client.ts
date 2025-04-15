@@ -21,3 +21,46 @@ export const supabase = createClient<Database>(
     }
   }
 );
+
+// Helper function to enhance activity data for bug comments
+export const trackCommentActivity = async (bugId: string, userId: string, commentId: string, content: string) => {
+  try {
+    await supabase.rpc('add_bug_activity', {
+      p_bug_id: bugId,
+      p_user_id: userId,
+      p_activity_type: 'comment_added',
+      p_activity_data: { 
+        comment_id: commentId,
+        comment_content: content
+      }
+    });
+  } catch (error) {
+    console.error('Error tracking comment activity:', error);
+  }
+};
+
+// Helper function to enhance activity data for assignee changes
+export const trackAssigneeChangeActivity = async (
+  bugId: string, 
+  userId: string, 
+  oldAssigneeId: string | null, 
+  newAssigneeId: string | null,
+  oldAssigneeName?: string,
+  newAssigneeName?: string
+) => {
+  try {
+    await supabase.rpc('add_bug_activity', {
+      p_bug_id: bugId,
+      p_user_id: userId,
+      p_activity_type: 'assignee_change',
+      p_activity_data: { 
+        old_assignee_id: oldAssigneeId,
+        new_assignee_id: newAssigneeId,
+        old_assignee_name: oldAssigneeName,
+        new_assignee_name: newAssigneeName
+      }
+    });
+  } catch (error) {
+    console.error('Error tracking assignee change activity:', error);
+  }
+};
