@@ -34,7 +34,10 @@ import {
   Trash2, 
   UserPlus,
   Plus,
-  Upload
+  Upload,
+  Download,
+  XCircle,
+  File
 } from 'lucide-react';
 import { toast } from "sonner";
 import { Bug, BugStatus } from '@/types';
@@ -90,6 +93,17 @@ interface BugComment {
   };
 }
 
+interface Attachment {
+  id: string;
+  bug_id: string;
+  name: string;
+  url: string;
+  type: string;
+  size: number;
+  created_at: string;
+  comment_id?: string | null;
+}
+
 const BugView = () => {
   const { bugId } = useParams();
   const navigate = useNavigate();
@@ -107,6 +121,7 @@ const BugView = () => {
   const [newStep, setNewStep] = useState('');
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
   const [files, setFiles] = useState<FileList | null>(null);
+  const [commentFiles, setCommentFiles] = useState<FileList | null>(null);
 
   useEffect(() => {
     const fetchUser = async () => {
@@ -241,6 +256,22 @@ const BugView = () => {
     }
   };
 
+  const fetchAttachments = async () => {
+    try {
+      const { data: attachments, error } = await supabase
+        .from('attachments')
+        .select('*')
+        .eq('bug_id', bugId)
+        .is('comment_id', null);
+      
+      if (error) throw error;
+      return attachments || [];
+    } catch (error) {
+      console.error("Error fetching attachments:", error);
+      throw error;
+    }
+  };
+
   const { 
     data: bug, 
     isLoading: bugLoading, 
@@ -256,6 +287,14 @@ const BugView = () => {
   } = useQuery({
     queryKey: ['bug-comments', bugId],
     queryFn: fetchComments
+  });
+
+  const { 
+    data: attachments, 
+    isLoading: attachmentsLoading 
+  } = useQuery({
+    queryKey: ['bug-attachments', bugId],
+    queryFn: fetchAttachments
   });
 
   const addCommentMutation = useMutation({
@@ -274,11 +313,55 @@ const BugView = () => {
         .select();
         
       if (error) throw error;
+      
+      if (commentFiles && commentFiles.length > 0 && data?.[0]?.id) {
+        const commentId = data[0].id;
+        const uploadPromises = [];
+        
+        for (let i = 0; i < commentFiles.length; i++) {
+          const file = commentFiles[i];
+          const filePath = `${currentUser.id}/${bugId}/comments/${commentId}/${Date.now()}-${file.name.toLowerCase().replace(/\s+/g, '_')}`;
+          
+          const uploadPromise = supabase.storage
+            .from('bug_attachments')
+            .upload(filePath, file)
+            .then(async ({ data: uploadData, error: uploadError }) => {
+              if (uploadError) throw uploadError;
+              
+              const { data: urlData } = supabase.storage
+                .from('bug_attachments')
+                .getPublicUrl(filePath);
+                
+              if (!urlData.publicUrl) {
+                throw new Error('Failed to get public URL');
+              }
+              
+              const { error: attachmentError } = await supabase
+                .from('attachments')
+                .insert({
+                  bug_id: bugId,
+                  comment_id: commentId,
+                  name: file.name,
+                  url: urlData.publicUrl,
+                  size: file.size,
+                  type: file.type
+                });
+                
+              if (attachmentError) throw attachmentError;
+            });
+          
+          uploadPromises.push(uploadPromise);
+        }
+        
+        await Promise.all(uploadPromises);
+      }
+      
       return data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bug-comments', bugId] });
       setComment('');
+      setCommentFiles(null);
       toast.success('Comment added successfully');
     },
     onError: (error) => {
@@ -438,6 +521,25 @@ const BugView = () => {
     }
   });
 
+  const deleteAttachmentMutation = useMutation({
+    mutationFn: async (attachmentId: string) => {
+      const { error } = await supabase
+        .from('attachments')
+        .delete()
+        .eq('id', attachmentId);
+        
+      if (error) throw error;
+      return attachmentId;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['bug-attachments', bugId] });
+      toast.success('Attachment deleted successfully');
+    },
+    onError: (error) => {
+      toast.error(`Failed to delete attachment: ${(error as Error).message}`);
+    }
+  });
+
   const handleBack = () => {
     navigate('/bugs');
   };
@@ -462,7 +564,10 @@ const BugView = () => {
   const handleSubmitComment = (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!comment.trim()) return;
+    if (!comment.trim() && (!commentFiles || commentFiles.length === 0)) {
+      toast.error('Please add a comment or attach a file');
+      return;
+    }
     
     addCommentMutation.mutate(comment);
   };
@@ -477,6 +582,10 @@ const BugView = () => {
     uploadFileMutation.mutate(files);
   };
 
+  const handleDeleteAttachment = (attachmentId: string) => {
+    deleteAttachmentMutation.mutate(attachmentId);
+  };
+
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
     return new Intl.DateTimeFormat("en-US", {
@@ -486,6 +595,17 @@ const BugView = () => {
       hour: "numeric",
       minute: "numeric"
     }).format(date);
+  };
+
+  const formatFileSize = (bytes: number): string => {
+    if (bytes < 1024) return bytes + ' B';
+    else if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    else return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  };
+
+  const getFileIcon = (type: string) => {
+    if (type.startsWith('image/')) return <img src="/placeholder.svg" alt="Attachment" className="w-full h-full object-cover" />;
+    return <File className="h-10 w-10 text-muted-foreground" />;
   };
 
   if (bugLoading) {
@@ -682,8 +802,86 @@ const BugView = () => {
                   </div>
                 </TabsContent>
                 <TabsContent value="attachments" className="pt-4">
-                  <div className="text-center py-8 text-muted-foreground">
-                    No attachments available
+                  <div className="space-y-4">
+                    {attachmentsLoading ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {[1, 2, 3].map((i) => (
+                          <Skeleton key={i} className="h-32 w-full" />
+                        ))}
+                      </div>
+                    ) : attachments && attachments.length > 0 ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {attachments.map((attachment: Attachment) => (
+                          <div 
+                            key={attachment.id} 
+                            className="border rounded-md p-3 flex flex-col gap-2 relative group"
+                          >
+                            <div className="absolute opacity-0 group-hover:opacity-100 top-2 right-2 transition-opacity bg-white/80 dark:bg-gray-800/80 rounded-md">
+                              <button 
+                                className="p-1 text-red-500 hover:text-red-700" 
+                                onClick={() => handleDeleteAttachment(attachment.id)}
+                                aria-label="Delete attachment"
+                              >
+                                <XCircle className="h-5 w-5" />
+                              </button>
+                            </div>
+                            <div className="h-20 flex items-center justify-center bg-muted rounded">
+                              {getFileIcon(attachment.type)}
+                            </div>
+                            <div className="flex flex-col gap-1">
+                              <p className="text-sm font-medium truncate" title={attachment.name}>
+                                {attachment.name}
+                              </p>
+                              <div className="flex justify-between items-center">
+                                <span className="text-xs text-muted-foreground">
+                                  {formatFileSize(attachment.size)}
+                                </span>
+                                <a
+                                  href={attachment.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-primary hover:text-primary/80"
+                                >
+                                  <Download className="h-4 w-4" />
+                                </a>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="text-center py-8 text-muted-foreground">
+                        No attachments available
+                      </div>
+                    )}
+                    
+                    <Dialog open={uploadDialogOpen} onOpenChange={setUploadDialogOpen}>
+                      <DialogTrigger asChild>
+                        <Button variant="outline" size="sm">
+                          <Upload className="h-4 w-4 mr-1" /> Upload Files
+                        </Button>
+                      </DialogTrigger>
+                      <DialogContent>
+                        <DialogHeader>
+                          <DialogTitle>Upload Attachments</DialogTitle>
+                          <DialogDescription>
+                            Add screenshots or files that help explain the bug.
+                          </DialogDescription>
+                        </DialogHeader>
+                        <div className="py-4">
+                          <FileInput onChange={setFiles} />
+                        </div>
+                        <DialogFooter>
+                          <Button variant="outline" onClick={() => setUploadDialogOpen(false)}>Cancel</Button>
+                          <Button 
+                            onClick={handleFileUpload} 
+                            disabled={!files || files.length === 0}
+                          >
+                            Upload
+                          </Button>
+                        </DialogFooter>
+                      </DialogContent>
+                    </Dialog>
                   </div>
                 </TabsContent>
               </Tabs>
@@ -723,6 +921,14 @@ const BugView = () => {
                           </div>
                         </div>
                         <p className="text-sm">{comment.content}</p>
+
+                        <div className="flex flex-wrap gap-2">
+                          {Array.from(commentFiles).map((file, index) => (
+                            <div key={index} className="text-xs bg-muted px-2 py-1 rounded">
+                              {file.name}
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -743,12 +949,12 @@ const BugView = () => {
                   className="min-h-24"
                 />
                 <div className="flex justify-between items-center">
-                  <Button type="button" variant="ghost" size="sm">
-                    <PaperclipIcon className="h-4 w-4 mr-1" /> Attach
-                  </Button>
+                  <div>
+                    <FileInput onChange={setCommentFiles} />
+                  </div>
                   <Button 
                     type="submit" 
-                    disabled={!comment.trim() || !currentUser}
+                    disabled={(!comment.trim() && (!commentFiles || commentFiles.length === 0)) || !currentUser}
                   >
                     <MessageSquare className="h-4 w-4 mr-1" /> Comment
                   </Button>
