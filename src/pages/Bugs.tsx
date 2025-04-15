@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import BugList from "@/components/bugs/BugList";
 import { Bug, BugStatus, BugPriority, UserRole } from "@/types";
@@ -12,13 +13,19 @@ import { toast } from "sonner";
 
 const fetchBugs = async (): Promise<Bug[]> => {
   try {
+    console.log("Fetching bugs from database...");
     // First, fetch the bugs
     const { data: bugsData, error: bugsError } = await supabase
       .from('bugs')
       .select('*')
       .order('created_at', { ascending: false });
 
-    if (bugsError) throw bugsError;
+    if (bugsError) {
+      console.error("Error fetching bugs:", bugsError);
+      throw bugsError;
+    }
+    
+    console.log(`Fetched ${bugsData ? bugsData.length : 0} bugs`);
     if (!bugsData || bugsData.length === 0) return [];
 
     // Fetch profiles for reporter_ids and assignee_ids in a separate query

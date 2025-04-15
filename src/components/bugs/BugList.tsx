@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Bug as BugType, currentUser } from "@/types";
@@ -69,24 +68,89 @@ const BugList = ({
   // Delete bug mutation
   const deleteBugMutation = useMutation({
     mutationFn: async (bugId: string) => {
-      // First verify bug exists
-      const bugExists = await verifyBugExists(bugId);
-      if (!bugExists) {
-        throw new Error(`Bug ${bugId} not found`);
-      }
-      
-      // Then delete the bug
-      const { data, error } = await supabase
-        .from('bugs')
-        .delete()
-        .eq('id', bugId);
+      try {
+        console.log("Deleting bug with ID:", bugId);
         
-      if (error) throw error;
-      return data;
+        // First verify bug exists
+        const bugExists = await verifyBugExists(bugId);
+        if (!bugExists) {
+          console.log("Bug not found:", bugId);
+          throw new Error(`Bug ${bugId} not found`);
+        }
+        
+        // Get all attachments for the bug
+        const { data: attachmentsData } = await supabase
+          .from('attachments')
+          .select('url')
+          .eq('bug_id', bugId);
+        
+        // Delete files from storage
+        if (attachmentsData && attachmentsData.length > 0) {
+          console.log("Found attachments to delete:", attachmentsData.length);
+          for (const attachment of attachmentsData) {
+            try {
+              const path = attachment.url.split('bug_attachments/')[1];
+              if (path) {
+                console.log("Deleting file from storage:", path);
+                await supabase.storage
+                  .from('bug_attachments')
+                  .remove([path]);
+              }
+            } catch (error) {
+              console.error("Error deleting file from storage:", error);
+            }
+          }
+        }
+        
+        // Delete all attachments for the bug
+        const { error: attachmentsError } = await supabase
+          .from('attachments')
+          .delete()
+          .eq('bug_id', bugId);
+        
+        if (attachmentsError) {
+          console.error("Error deleting attachments:", attachmentsError);
+          throw attachmentsError;
+        }
+        
+        // Delete all comments for the bug
+        const { error: commentsError } = await supabase
+          .from('bug_comments')
+          .delete()
+          .eq('bug_id', bugId);
+        
+        if (commentsError) {
+          console.error("Error deleting comments:", commentsError);
+          throw commentsError;
+        }
+        
+        // Finally delete the bug itself
+        const { error: bugError } = await supabase
+          .from('bugs')
+          .delete()
+          .eq('id', bugId);
+        
+        if (bugError) {
+          console.error("Error deleting bug:", bugError);
+          throw bugError;
+        }
+        
+        console.log("Bug successfully deleted:", bugId);
+        return bugId;
+      } catch (error) {
+        console.error("Error in deletion process:", error);
+        throw error;
+      }
     },
     onSuccess: () => {
       toast.success('Bug deleted successfully');
+      // Update the bug list after deletion
       queryClient.invalidateQueries({ queryKey: ['bugs'] });
+      
+      // Also update displayBugs immediately for better UX
+      if (bugToDelete) {
+        setDisplayBugs((prev) => prev.filter((bug) => bug.id !== bugToDelete.id));
+      }
     },
     onError: (error) => {
       toast.error(`Failed to delete bug: ${(error as Error).message}`);
@@ -246,17 +310,19 @@ const BugList = ({
   // Always check if we have valid bug IDs when performing database operations
   const verifyBugExists = async (bugId: string): Promise<boolean> => {
     try {
+      console.log("Verifying bug exists:", bugId);
       const { data, error } = await supabase
         .from('bugs')
         .select('id')
         .eq('id', bugId)
-        .maybeSingle(); // Using maybeSingle() instead of single() to avoid PGRST116 error
+        .maybeSingle();
       
       if (error) {
         console.error("Error verifying bug existence:", error);
         return false;
       }
       
+      console.log("Bug verification result:", data ? "Exists" : "Does not exist");
       return !!data;
     } catch (error) {
       console.error("Exception while verifying bug:", error);
