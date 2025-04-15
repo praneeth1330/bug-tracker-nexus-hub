@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import BugList from "@/components/bugs/BugList";
 import { Bug, BugStatus, BugPriority, UserRole } from "@/types";
@@ -19,6 +20,7 @@ const fetchBugs = async (): Promise<Bug[]> => {
       .order('created_at', { ascending: false });
 
     if (bugsError) throw bugsError;
+    if (!bugsData || bugsData.length === 0) return [];
 
     // Fetch profiles for reporter_ids and assignee_ids in a separate query
     const uniqueUserIds = new Set<string>();
@@ -34,7 +36,7 @@ const fetchBugs = async (): Promise<Bug[]> => {
     
     if (profilesError) throw profilesError;
     
-    const profilesMap = new Map(profilesData.map(profile => [profile.id, profile]));
+    const profilesMap = new Map(profilesData?.map(profile => [profile.id, profile]) || []);
 
     // Fetch projects data
     const { data: projectsData, error: projectsError } = await supabase
@@ -43,7 +45,7 @@ const fetchBugs = async (): Promise<Bug[]> => {
     
     if (projectsError) throw projectsError;
     
-    const projectsMap = new Map(projectsData.map(project => [project.id, project]));
+    const projectsMap = new Map(projectsData?.map(project => [project.id, project]) || []);
 
     // Map the data to our Bug type with proper type casting
     const bugs: Bug[] = bugsData.map(bug => ({

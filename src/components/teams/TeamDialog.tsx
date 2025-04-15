@@ -1,13 +1,23 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import * as z from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
 import { Loader2 } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 
 type Team = {
   id: string;
@@ -22,53 +32,50 @@ interface TeamDialogProps {
   onSuccess: () => void;
 }
 
+const formSchema = z.object({
+  name: z.string().min(1, "Team name is required"),
+  description: z.string().optional(),
+});
+
 const TeamDialog = ({ open, onOpenChange, team, onSuccess }: TeamDialogProps) => {
   const { toast } = useToast();
-  const [name, setName] = useState(team?.name || "");
-  const [description, setDescription] = useState(team?.description || "");
   const [submitting, setSubmitting] = useState(false);
-  
   const isEditing = Boolean(team);
   
-  const resetForm = () => {
-    setName(team?.name || "");
-    setDescription(team?.description || "");
-    setSubmitting(false);
-  };
+  const form = useForm<z.infer<typeof formSchema>>({
+    resolver: zodResolver(formSchema),
+    defaultValues: {
+      name: team?.name || "",
+      description: team?.description || "",
+    },
+  });
   
-  // Reset form when dialog opens/closes or team changes
-  const handleOpenChange = (open: boolean) => {
-    if (!open) {
-      resetForm();
-    } else {
-      setName(team?.name || "");
-      setDescription(team?.description || "");
-    }
-    onOpenChange(open);
-  };
-  
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    if (!name.trim()) {
-      toast({
-        title: "Error",
-        description: "Team name is required",
-        variant: "destructive",
+  // Update form when team changes
+  useEffect(() => {
+    if (team) {
+      form.reset({
+        name: team.name,
+        description: team.description || "",
       });
-      return;
+    } else {
+      form.reset({
+        name: "",
+        description: "",
+      });
     }
+  }, [team, form]);
+  
+  const handleSubmit = async (values: z.infer<typeof formSchema>) => {
+    setSubmitting(true);
     
     try {
-      setSubmitting(true);
-      
       if (isEditing && team) {
         // Update existing team
         const { error } = await supabase
           .from('teams')
           .update({
-            name,
-            description: description || null
+            name: values.name,
+            description: values.description || null
           })
           .eq('id', team.id);
           
@@ -76,27 +83,28 @@ const TeamDialog = ({ open, onOpenChange, team, onSuccess }: TeamDialogProps) =>
         
         toast({
           title: "Team updated",
-          description: `Team "${name}" has been updated successfully.`,
+          description: `Team "${values.name}" has been updated successfully.`,
         });
       } else {
         // Create new team
         const { error } = await supabase
           .from('teams')
           .insert({
-            name,
-            description: description || null
+            name: values.name,
+            description: values.description || null
           });
           
         if (error) throw error;
         
         toast({
           title: "Team created",
-          description: `Team "${name}" has been created successfully.`,
+          description: `Team "${values.name}" has been created successfully.`,
         });
       }
       
       onSuccess();
       onOpenChange(false);
+      form.reset();
     } catch (error) {
       console.error('Error saving team:', error);
       toast({
@@ -110,58 +118,74 @@ const TeamDialog = ({ open, onOpenChange, team, onSuccess }: TeamDialogProps) =>
   };
   
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{isEditing ? "Edit Team" : "Create New Team"}</DialogTitle>
         </DialogHeader>
         
-        <form onSubmit={handleSubmit} className="space-y-4 py-4">
-          <div className="space-y-2">
-            <Label htmlFor="name">Team Name *</Label>
-            <Input
-              id="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Enter team name"
-              required
-              disabled={submitting}
-            />
-          </div>
-          
-          <div className="space-y-2">
-            <Label htmlFor="description">Description</Label>
-            <Textarea
-              id="description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Enter team description"
-              rows={3}
-              disabled={submitting}
-            />
-          </div>
-          
-          <DialogFooter className="pt-4">
-            <Button 
-              type="button" 
-              variant="outline" 
-              onClick={() => onOpenChange(false)}
-              disabled={submitting}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  {isEditing ? "Updating..." : "Creating..."}
-                </>
-              ) : (
-                isEditing ? "Update Team" : "Create Team"
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-4 py-4">
+            <FormField
+              control={form.control}
+              name="name"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Team Name</FormLabel>
+                  <FormControl>
+                    <Input
+                      placeholder="Enter team name"
+                      disabled={submitting}
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
               )}
-            </Button>
-          </DialogFooter>
-        </form>
+            />
+            
+            <FormField
+              control={form.control}
+              name="description"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Description</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      placeholder="Enter team description"
+                      rows={3}
+                      disabled={submitting}
+                      {...field}
+                      value={field.value || ""}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            
+            <DialogFooter className="pt-4">
+              <Button 
+                type="button" 
+                variant="outline" 
+                onClick={() => onOpenChange(false)}
+                disabled={submitting}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={submitting}>
+                {submitting ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    {isEditing ? "Updating..." : "Creating..."}
+                  </>
+                ) : (
+                  isEditing ? "Update Team" : "Create Team"
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </Form>
       </DialogContent>
     </Dialog>
   );
