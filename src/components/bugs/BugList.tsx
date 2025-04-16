@@ -197,19 +197,35 @@ const BugList = ({
 
   const handleAssignToSelf = async (bugId: string) => {
     try {
+      const { data: { user } } = await supabase.auth.getUser();
+      
+      if (!user) {
+        throw new Error("User not authenticated");
+      }
+      
+      console.log("Assigning bug", bugId, "to user", user.id);
+      
       const { error } = await supabase
         .from('bugs')
         .update({ 
-          assignee_id: currentUser.id,
+          assignee_id: user.id,
           updated_at: new Date().toISOString() 
         })
         .eq('id', bugId);
       
-      if (error) throw error;
+      if (error) {
+        console.error("Error assigning bug:", error);
+        throw error;
+      }
       
       toast.success('Bug assigned to you');
       queryClient.invalidateQueries({ queryKey: ['bugs'] });
+      
+      setDisplayBugs(prev => prev.map(bug => 
+        bug.id === bugId ? { ...bug, assignee_id: user.id } : bug
+      ));
     } catch (error) {
+      console.error("Assign to self error:", error);
       toast.error(`Failed to assign bug: ${(error as Error).message}`);
     }
   };

@@ -37,6 +37,7 @@ const MyTasks = () => {
         setLoading(true);
         console.info('Fetching bugs from database...');
         
+        // Get current user
         const { data: { user } } = await supabase.auth.getUser();
         
         if (!user) {
@@ -44,7 +45,9 @@ const MyTasks = () => {
           return;
         }
         
-        // Modified query to fetch data without using foreign key relationships
+        console.log("Current user ID:", user.id);
+        
+        // Get all bugs assigned to the current user
         const { data, error } = await supabase
           .from('bugs')
           .select(`
@@ -62,7 +65,12 @@ const MyTasks = () => {
           `)
           .eq('assignee_id', user.id);
           
-        if (error) throw error;
+        if (error) {
+          console.error("Error fetching bugs:", error);
+          throw error;
+        }
+        
+        console.log("Fetched bugs:", data?.length || 0, "bugs");
         
         // Now fetch the profiles separately
         if (data && data.length > 0) {
@@ -73,13 +81,20 @@ const MyTasks = () => {
             if (bug.assignee_id) userIds.add(bug.assignee_id);
           });
           
+          console.log("Fetching profiles for", userIds.size, "users");
+          
           // Fetch profiles for all those IDs
           const { data: profilesData, error: profilesError } = await supabase
             .from('profiles')
             .select('id, name')
             .in('id', Array.from(userIds));
             
-          if (profilesError) throw profilesError;
+          if (profilesError) {
+            console.error("Error fetching profiles:", profilesError);
+            throw profilesError;
+          }
+          
+          console.log("Fetched", profilesData?.length || 0, "profiles");
           
           // Create a map of profile IDs to names
           const profileMap = new Map();

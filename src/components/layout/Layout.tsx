@@ -1,4 +1,3 @@
-
 import { useState, useEffect, ReactNode, useRef, useCallback } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
@@ -72,7 +71,7 @@ const Layout = ({ children }: LayoutProps) => {
           // IMPORTANT: Ensure sidebar is expanded before showing tour
           setSidebarCollapsed(false);
           
-          // Schedule tour to show after render is complete with longer delay for first-time users
+          // For new users, show the tour
           if (tourTimerRef.current) {
             clearTimeout(tourTimerRef.current);
           }
@@ -81,7 +80,7 @@ const Layout = ({ children }: LayoutProps) => {
             console.log("Showing tour for new user");
             setShowTour(true);
             tourInitializedRef.current = true;
-          }, 2000); // Shorter timeout to start the tour faster
+          }, 2000);
           
           return newSettings;
         } catch (error) {
@@ -96,23 +95,23 @@ const Layout = ({ children }: LayoutProps) => {
         const loginCount = userSettingsData.login_count || 0;
         console.log("Login count:", loginCount);
         
-        if (loginCount < 3) {
-          console.log("Should show tour, login count is less than 3");
+        // Only show tour for users with login count of 1
+        if (loginCount === 1) {
+          console.log("Should show tour, login count is 1");
           // Ensure sidebar is expanded before showing tour
           setSidebarCollapsed(false);
           
-          // Schedule tour to show after render is complete with a longer delay to ensure everything is loaded
           if (tourTimerRef.current) {
             clearTimeout(tourTimerRef.current);
           }
           
           tourTimerRef.current = setTimeout(() => {
-            console.log("Showing tour for returning user with login count < 3");
+            console.log("Showing tour for first-time user");
             setShowTour(true);
             tourInitializedRef.current = true;
-          }, 2000); // Shorter timeout to start the tour faster
+          }, 2000);
           
-          // Increment login count
+          // Increment login count to prevent tour on next login
           try {
             const { error: updateError } = await supabase
               .from('user_settings')
