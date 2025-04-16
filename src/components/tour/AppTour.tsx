@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -28,7 +27,6 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
   const { profile } = useUser();
   const navigate = useNavigate();
   
-  // Define tour steps based on user role
   const getDeveloperSteps = (): TourStep[] => [
     {
       title: "Welcome to NexusBug",
@@ -125,7 +123,6 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
   
   const getAdminSteps = (): TourStep[] => getLeadSteps(); // Admin sees same tour as lead
   
-  // Select steps based on user role
   const getTourSteps = () => {
     switch(profile?.role) {
       case 'qa':
@@ -144,7 +141,6 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
   const handleNext = () => {
     if (currentStep < steps.length - 1) {
       setCurrentStep(prev => prev + 1);
-      // If this step has a route, navigate to it
       if (steps[currentStep + 1]?.route) {
         navigate(steps[currentStep + 1].route as string);
       }
@@ -156,7 +152,6 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
   const handlePrevious = () => {
     if (currentStep > 0) {
       setCurrentStep(prev => prev - 1);
-      // If this step has a route, navigate to it
       if (steps[currentStep - 1]?.route) {
         navigate(steps[currentStep - 1].route as string);
       }
@@ -167,12 +162,15 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
     setOpen(false);
     onComplete();
     
-    // Increment login count
     if (userSettings?.id) {
-      await supabase
-        .from('user_settings')
-        .update({ login_count: (userSettings.login_count || 0) + 1 })
-        .eq('id', userSettings.id);
+      try {
+        await supabase
+          .from('user_settings')
+          .update({ login_count: (userSettings.login_count || 0) + 1 })
+          .eq('id', userSettings.id);
+      } catch (error) {
+        console.error('Error updating login count:', error);
+      }
     }
   };
   
@@ -180,7 +178,6 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
     handleComplete();
   };
   
-  // Navigate to the first route when tour starts
   useEffect(() => {
     if (open && steps[currentStep]?.route) {
       navigate(steps[currentStep].route as string);
