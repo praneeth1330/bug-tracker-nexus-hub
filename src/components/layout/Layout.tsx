@@ -69,6 +69,7 @@ const Layout = ({ children }: LayoutProps) => {
           setUserProfile(profile);
         }
 
+        console.log("Fetching user settings...");
         // Fetch user settings
         const { data: userSettingsData, error: settingsError } = await supabase
           .from('user_settings')
@@ -79,6 +80,7 @@ const Layout = ({ children }: LayoutProps) => {
         if (settingsError && settingsError.code !== 'PGRST116') {
           console.error('Error fetching user settings:', settingsError);
         } else if (!userSettingsData) {
+          console.log("No user settings found, creating new settings");
           // Create new settings if they don't exist
           const { data: newSettings, error: createSettingsError } = await supabase
             .from('user_settings')
@@ -101,10 +103,13 @@ const Layout = ({ children }: LayoutProps) => {
           }
         } else {
           // Settings exist, check login count
+          console.log("User settings found:", userSettingsData);
           setUserSettings(userSettingsData);
           const loginCount = userSettingsData.login_count || 0;
+          console.log("Login count:", loginCount);
           
           if (loginCount < 3) {
+            console.log("Showing tour, login count is less than 3");
             setShowTour(true);
             // Ensure sidebar is expanded for the tour
             setSidebarCollapsed(false);
@@ -120,6 +125,8 @@ const Layout = ({ children }: LayoutProps) => {
             } else {
               console.log(`Login count incremented to ${loginCount + 1}`);
             }
+          } else {
+            console.log("Not showing tour, login count is", loginCount);
           }
         }
       } catch (error) {
@@ -135,6 +142,7 @@ const Layout = ({ children }: LayoutProps) => {
   // Make sure sidebar is not collapsed when tour is active
   useEffect(() => {
     if (showTour) {
+      console.log("Ensuring sidebar is expanded for tour");
       setSidebarCollapsed(false);
     }
   }, [showTour]);
@@ -184,6 +192,8 @@ const Layout = ({ children }: LayoutProps) => {
     );
   }
   
+  console.log("Rendering layout, showTour:", showTour);
+  
   return (
     <div className="min-h-screen flex bg-background">
       <Sidebar 
@@ -207,7 +217,10 @@ const Layout = ({ children }: LayoutProps) => {
       </div>
       
       {showTour && userSettings && (
-        <AppTour userSettings={userSettings} onComplete={handleTourComplete} />
+        <AppTour 
+          userSettings={userSettings} 
+          onComplete={handleTourComplete} 
+        />
       )}
     </div>
   );

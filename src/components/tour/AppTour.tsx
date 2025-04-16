@@ -2,14 +2,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { ArrowRight, ArrowLeft, Bug, LayoutDashboard, FileText, LayoutList, Users, BookOpen } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useUser } from '@/hooks/use-user';
 import { Tables } from '@/integrations/supabase/types';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useToast } from "@/hooks/use-toast";
 
 interface TourStep {
@@ -189,72 +186,57 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
     handleComplete();
   };
   
+  // Navigate to the current step route when tour is open or step changes
   useEffect(() => {
     if (open && steps[currentStep]?.route) {
       navigate(steps[currentStep].route as string);
     }
   }, [open, steps, currentStep, navigate]);
   
-  // Position the tooltip next to the sidebar item
+  // Position the tooltip next to the sidebar item and highlight it
   useEffect(() => {
+    console.log("Current step:", currentStep, "Open:", open);
+    console.log("Current step selector:", steps[currentStep]?.sidebarSelector);
+    
     if (open && steps[currentStep]?.sidebarSelector) {
-      const sidebarItem = document.querySelector(steps[currentStep].sidebarSelector as string);
+      const sidebarSelector = steps[currentStep].sidebarSelector;
+      console.log("Looking for sidebar element with selector:", sidebarSelector);
+      const sidebarItem = document.querySelector(sidebarSelector);
+      console.log("Found sidebar item:", sidebarItem);
       
       if (sidebarItem && highlightRef.current && tooltipRef.current) {
+        console.log("Positioning tooltip and highlight");
+        
         // Make sure the sidebar is expanded
         const sidebar = document.querySelector('aside');
         if (sidebar) {
           const sidebarStyles = window.getComputedStyle(sidebar);
           // Check if sidebar is collapsed
-          if (sidebarStyles.width === '64px' || sidebarStyles.width === '4rem') {
+          if (sidebarStyles.width === '64px' || sidebarStyles.width === '4rem' || sidebarStyles.width === '16px') {
+            console.log("Sidebar is collapsed, attempting to expand it");
             // Expand sidebar programmatically
             const toggleButton = sidebar.querySelector('button');
             if (toggleButton) {
               toggleButton.click();
+              console.log("Clicked sidebar toggle button");
+              
+              // Give it a moment to expand before positioning
+              setTimeout(() => positionElements(sidebarItem), 300);
+              return;
             }
           }
         }
         
-        // Create highlight effect around the sidebar element
-        const rect = sidebarItem.getBoundingClientRect();
-        
-        highlightRef.current.style.position = 'fixed';
-        highlightRef.current.style.top = `${rect.top - 4}px`;
-        highlightRef.current.style.left = `${rect.left - 4}px`;
-        highlightRef.current.style.width = `${rect.width + 8}px`;
-        highlightRef.current.style.height = `${rect.height + 8}px`;
-        highlightRef.current.style.borderRadius = '6px';
-        highlightRef.current.style.border = '2px solid #7848FF';
-        highlightRef.current.style.boxShadow = '0 0 0 4px rgba(120, 72, 255, 0.3)';
-        highlightRef.current.style.zIndex = '9999';
-        highlightRef.current.style.pointerEvents = 'none';
-        highlightRef.current.style.display = 'block';
-        
-        // Animate the sidebar item
-        sidebarItem.classList.add('animate-pulse');
-        
-        // Position the tooltip next to the sidebar item
-        tooltipRef.current.style.position = 'fixed';
-        tooltipRef.current.style.top = `${rect.top + rect.height / 2 - 100}px`;
-        tooltipRef.current.style.left = `${rect.left + rect.width + 20}px`;
-        tooltipRef.current.style.zIndex = '10000';
-        tooltipRef.current.style.display = 'block';
-        
+        positionElements(sidebarItem);
       } else {
-        if (highlightRef.current) {
-          highlightRef.current.style.display = 'none';
-        }
-        if (tooltipRef.current) {
-          tooltipRef.current.style.display = 'none';
-        }
+        hideElements();
+        console.log("Could not find sidebar item or refs are null");
       }
+    } else if (currentStep === 0) {
+      // First step (welcome) is shown as a toast, hide elements
+      hideElements();
     } else {
-      if (highlightRef.current) {
-        highlightRef.current.style.display = 'none';
-      }
-      if (tooltipRef.current) {
-        tooltipRef.current.style.display = 'none';
-      }
+      hideElements();
     }
     
     // Clean up function
@@ -264,34 +246,85 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
         item.classList.remove('animate-pulse');
       });
       
-      if (highlightRef.current) {
-        highlightRef.current.style.display = 'none';
-      }
-      if (tooltipRef.current) {
-        tooltipRef.current.style.display = 'none';
-      }
+      hideElements();
     };
   }, [currentStep, steps, open]);
+  
+  // Helper function to position tooltip and highlight
+  const positionElements = (sidebarItem: Element) => {
+    if (!highlightRef.current || !tooltipRef.current) return;
+    
+    // Get position of sidebar item
+    const rect = sidebarItem.getBoundingClientRect();
+    
+    // Create highlight effect around the sidebar element
+    highlightRef.current.style.position = 'fixed';
+    highlightRef.current.style.top = `${rect.top - 4}px`;
+    highlightRef.current.style.left = `${rect.left - 4}px`;
+    highlightRef.current.style.width = `${rect.width + 8}px`;
+    highlightRef.current.style.height = `${rect.height + 8}px`;
+    highlightRef.current.style.borderRadius = '6px';
+    highlightRef.current.style.border = '2px solid #7848FF';
+    highlightRef.current.style.boxShadow = '0 0 0 4px rgba(120, 72, 255, 0.3)';
+    highlightRef.current.style.zIndex = '9999';
+    highlightRef.current.style.pointerEvents = 'none';
+    highlightRef.current.style.display = 'block';
+    
+    // Animate the sidebar item
+    sidebarItem.classList.add('animate-pulse');
+    
+    // Position the tooltip next to the sidebar item
+    tooltipRef.current.style.position = 'fixed';
+    tooltipRef.current.style.top = `${rect.top + rect.height / 2 - 80}px`;
+    tooltipRef.current.style.left = `${rect.left + rect.width + 20}px`;
+    tooltipRef.current.style.zIndex = '10000';
+    tooltipRef.current.style.display = 'block';
+  };
+  
+  // Helper function to hide elements
+  const hideElements = () => {
+    if (highlightRef.current) {
+      highlightRef.current.style.display = 'none';
+    }
+    if (tooltipRef.current) {
+      tooltipRef.current.style.display = 'none';
+    }
+  };
   
   // When there's no selector in the first step, show welcome toast instead
   useEffect(() => {
     if (open && currentStep === 0 && !steps[0].sidebarSelector) {
+      console.log("Showing welcome toast for step 0");
       toast({
         title: steps[0].title,
         description: steps[0].description,
         duration: 6000,
       });
+      
+      // Move to the next step automatically after a delay
+      const timer = setTimeout(() => {
+        handleNext();
+      }, 3000);
+      
+      return () => clearTimeout(timer);
     }
   }, [open, currentStep, steps, toast]);
-  
-  // If there's no sidebar selector for the current step, skip showing a tooltip
-  if (!steps[currentStep]?.sidebarSelector && currentStep > 0) {
-    return null;
-  }
+
+  // If there's no sidebar selector for the current step and it's not step 0, move to the next step
+  useEffect(() => {
+    if (open && currentStep > 0 && !steps[currentStep]?.sidebarSelector) {
+      console.log("No sidebar selector for step", currentStep, "moving to next step");
+      const timer = setTimeout(() => {
+        handleNext();
+      }, 500);
+      
+      return () => clearTimeout(timer);
+    }
+  }, [currentStep, open, steps]);
 
   // Welcome screen is handled via toast, no need to render anything
   if (currentStep === 0 && !steps[0].sidebarSelector) {
-    setTimeout(() => handleNext(), 2000);
+    console.log("Returning null for welcome step");
     return null;
   }
   
