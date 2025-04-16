@@ -760,8 +760,8 @@ const BugView = () => {
         return;
       }
       
-      if (role === 'qa' && status === 'reopened') {
-        toast.error('QA cannot reopen bugs');
+      if (role === 'qa' && status === 'closed') {
+        toast.error('QA cannot close bugs');
         return;
       }
       
