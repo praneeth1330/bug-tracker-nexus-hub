@@ -39,7 +39,7 @@ const RoleBasedAssignButton = ({
   onAssignToMe
 }: RoleBasedAssignButtonProps) => {
   
-  // Define role-based permissions
+  // Updated to include QA role in the list of roles that can assign to anyone
   const canAssignToAnyone = ['admin', 'lead', 'qa'].includes(currentUserRole);
   
   // Filter users based on role permissions
