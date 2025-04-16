@@ -4,7 +4,7 @@ import { Tables } from '@/integrations/supabase/types';
 import { useToast } from '@/hooks/use-toast';
 
 type UserSettings = Tables<'user_settings'> & {
-  login_count?: number;
+  login_count: number;
 };
 
 interface SettingsContextType {
@@ -73,8 +73,6 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   useEffect(() => {
-    if (loading) return;
-
     const themeMode = settings.theme || 'system';
     
     if (themeMode === 'dark') {

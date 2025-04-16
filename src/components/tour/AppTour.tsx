@@ -1,10 +1,9 @@
-
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { ArrowRight, ArrowLeft, X, Bug, LayoutDashboard, FileText, LayoutList, Users, BookOpen } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Bug, LayoutDashboard, FileText, LayoutList, Users, BookOpen } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useUser } from '@/hooks/use-user';
 import { supabase } from '@/integrations/supabase/client';
@@ -23,7 +22,7 @@ type ExtendedUserSettings = Tables<'user_settings'> & {
 };
 
 interface AppTourProps {
-  userSettings: ExtendedUserSettings | null;
+  userSettings: ExtendedUserSettings;
   onComplete: () => void;
 }
 

@@ -1,3 +1,4 @@
+
 import { useState, useEffect, ReactNode } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
@@ -71,48 +72,52 @@ const Layout = ({ children }: LayoutProps) => {
           setUserProfile(profile);
         }
 
-        const { data: userSettingsData, error: settingsError } = await supabase
-          .from('user_settings')
-          .select('*')
-          .eq('user_id', session.user.id)
-          .single();
-
-        if (settingsError) {
-          if (settingsError.code === 'PGRST116') {
-            const { data: newSettings, error: createSettingsError } = await supabase
-              .from('user_settings')
-              .insert({
-                user_id: session.user.id,
-                login_count: 0
-              })
-              .select()
-              .single();
-
-            if (createSettingsError) {
-              console.error('Error creating user settings:', createSettingsError);
-              throw createSettingsError;
-            }
-
-            setUserSettings(newSettings as ExtendedUserSettings);
-            
-            setShowTour(true);
-          } else {
-            console.error('Error fetching user settings:', settingsError);
-            throw settingsError;
-          }
-        } else {
-          setUserSettings(userSettingsData as ExtendedUserSettings);
-          
-          if ((userSettingsData as ExtendedUserSettings).login_count < 3) {
-            setShowTour(true);
-          }
-          
-          await supabase
+        // Get user settings and check login count
+        try {
+          const { data: userSettingsData, error: settingsError } = await supabase
             .from('user_settings')
-            .update({ login_count: ((userSettingsData as ExtendedUserSettings).login_count || 0) + 1 })
-            .eq('id', userSettingsData.id);
+            .select('*')
+            .eq('user_id', session.user.id)
+            .single();
+
+          if (settingsError) {
+            if (settingsError.code === 'PGRST116') {
+              const { data: newSettings, error: createSettingsError } = await supabase
+                .from('user_settings')
+                .insert({
+                  user_id: session.user.id,
+                  login_count: 1 // First login
+                })
+                .select()
+                .single();
+
+              if (createSettingsError) {
+                console.error('Error creating user settings:', createSettingsError);
+              } else {
+                setUserSettings(newSettings as ExtendedUserSettings);
+                setShowTour(true); // Show tour for new users
+              }
+            }
+          } else if (userSettingsData) {
+            const loginCount = userSettingsData.login_count || 0;
+            setUserSettings({ ...userSettingsData, login_count: loginCount } as ExtendedUserSettings);
+            
+            // Show tour for the first 3 logins
+            if (loginCount < 3) {
+              setShowTour(true);
+              
+              // Increment login count
+              await supabase
+                .from('user_settings')
+                .update({ 
+                  login_count: loginCount + 1 
+                })
+                .eq('user_id', session.user.id);
+            }
+          }
+        } catch (settingsError) {
+          console.error('Error handling user settings:', settingsError);
         }
-        
       } catch (error) {
         console.error('Session check error:', error);
       } finally {
@@ -177,7 +182,7 @@ const Layout = ({ children }: LayoutProps) => {
       </div>
       
       {showTour && userSettings && (
-        <AppTour userSettings={userSettings} onComplete={handleTourComplete} />
+        <AppTour userSettings={userSettings} onComplete={() => setShowTour(false)} />
       )}
     </div>
   );
