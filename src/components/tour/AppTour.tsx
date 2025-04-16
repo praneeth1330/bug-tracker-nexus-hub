@@ -1,13 +1,16 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ArrowRight, ArrowLeft, Bug, LayoutDashboard, FileText, LayoutList, Users, BookOpen } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useUser } from '@/hooks/use-user';
 import { Tables } from '@/integrations/supabase/types';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useToast } from "@/hooks/use-toast";
 
 interface TourStep {
   title: string;
@@ -28,6 +31,8 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
   const { profile } = useUser();
   const navigate = useNavigate();
   const highlightRef = useRef<HTMLDivElement>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const { toast } = useToast();
   
   const getDeveloperSteps = (): TourStep[] => [
     {
@@ -190,62 +195,71 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
     }
   }, [open, steps, currentStep, navigate]);
   
-  // Effect to highlight sidebar elements
+  // Position the tooltip next to the sidebar item
   useEffect(() => {
-    const highlightSidebarItem = () => {
-      if (open && steps[currentStep]?.sidebarSelector) {
-        const sidebarItem = document.querySelector(steps[currentStep].sidebarSelector as string);
-        
-        if (sidebarItem && highlightRef.current) {
-          // Create highlight effect around the sidebar element
-          const rect = sidebarItem.getBoundingClientRect();
-          
-          highlightRef.current.style.position = 'fixed';
-          highlightRef.current.style.top = `${rect.top - 4}px`;
-          highlightRef.current.style.left = `${rect.left - 4}px`;
-          highlightRef.current.style.width = `${rect.width + 8}px`;
-          highlightRef.current.style.height = `${rect.height + 8}px`;
-          highlightRef.current.style.borderRadius = '6px';
-          highlightRef.current.style.border = '2px solid #7848FF';
-          highlightRef.current.style.boxShadow = '0 0 0 4px rgba(120, 72, 255, 0.3)';
-          highlightRef.current.style.zIndex = '9999';
-          highlightRef.current.style.pointerEvents = 'none';
-          highlightRef.current.style.display = 'block';
-          
-          // Animate the sidebar item
-          sidebarItem.classList.add('animate-pulse');
-          
-          // Make sure the sidebar item is visible (expand sidebar if needed)
-          const sidebar = document.querySelector('aside');
-          if (sidebar) {
-            const sidebarStyles = window.getComputedStyle(sidebar);
-            // Check if sidebar is collapsed
-            if (sidebarStyles.width === '64px' || sidebarStyles.width === '4rem') {
-              // Expand sidebar programmatically
-              const toggleButton = sidebar.querySelector('button');
-              if (toggleButton) {
-                toggleButton.click();
-              }
+    if (open && steps[currentStep]?.sidebarSelector) {
+      const sidebarItem = document.querySelector(steps[currentStep].sidebarSelector as string);
+      
+      if (sidebarItem && highlightRef.current && tooltipRef.current) {
+        // Make sure the sidebar is expanded
+        const sidebar = document.querySelector('aside');
+        if (sidebar) {
+          const sidebarStyles = window.getComputedStyle(sidebar);
+          // Check if sidebar is collapsed
+          if (sidebarStyles.width === '64px' || sidebarStyles.width === '4rem') {
+            // Expand sidebar programmatically
+            const toggleButton = sidebar.querySelector('button');
+            if (toggleButton) {
+              toggleButton.click();
             }
           }
-          
-        } else {
-          if (highlightRef.current) {
-            highlightRef.current.style.display = 'none';
-          }
         }
+        
+        // Create highlight effect around the sidebar element
+        const rect = sidebarItem.getBoundingClientRect();
+        
+        highlightRef.current.style.position = 'fixed';
+        highlightRef.current.style.top = `${rect.top - 4}px`;
+        highlightRef.current.style.left = `${rect.left - 4}px`;
+        highlightRef.current.style.width = `${rect.width + 8}px`;
+        highlightRef.current.style.height = `${rect.height + 8}px`;
+        highlightRef.current.style.borderRadius = '6px';
+        highlightRef.current.style.border = '2px solid #7848FF';
+        highlightRef.current.style.boxShadow = '0 0 0 4px rgba(120, 72, 255, 0.3)';
+        highlightRef.current.style.zIndex = '9999';
+        highlightRef.current.style.pointerEvents = 'none';
+        highlightRef.current.style.display = 'block';
+        
+        // Animate the sidebar item
+        sidebarItem.classList.add('animate-pulse');
+        
+        // Position the tooltip next to the sidebar item
+        tooltipRef.current.style.position = 'fixed';
+        tooltipRef.current.style.top = `${rect.top + rect.height / 2 - 100}px`;
+        tooltipRef.current.style.left = `${rect.left + rect.width + 20}px`;
+        tooltipRef.current.style.zIndex = '10000';
+        tooltipRef.current.style.display = 'block';
+        
       } else {
         if (highlightRef.current) {
           highlightRef.current.style.display = 'none';
         }
+        if (tooltipRef.current) {
+          tooltipRef.current.style.display = 'none';
+        }
       }
-    };
-    
-    highlightSidebarItem();
+    } else {
+      if (highlightRef.current) {
+        highlightRef.current.style.display = 'none';
+      }
+      if (tooltipRef.current) {
+        tooltipRef.current.style.display = 'none';
+      }
+    }
     
     // Clean up function
     return () => {
-      const sidebarItems = document.querySelectorAll('[data-active=true]');
+      const sidebarItems = document.querySelectorAll('a');
       sidebarItems.forEach(item => {
         item.classList.remove('animate-pulse');
       });
@@ -253,67 +267,85 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
       if (highlightRef.current) {
         highlightRef.current.style.display = 'none';
       }
+      if (tooltipRef.current) {
+        tooltipRef.current.style.display = 'none';
+      }
     };
   }, [currentStep, steps, open]);
   
+  // When there's no selector in the first step, show welcome toast instead
+  useEffect(() => {
+    if (open && currentStep === 0 && !steps[0].sidebarSelector) {
+      toast({
+        title: steps[0].title,
+        description: steps[0].description,
+        duration: 6000,
+      });
+    }
+  }, [open, currentStep, steps, toast]);
+  
+  // If there's no sidebar selector for the current step, skip showing a tooltip
+  if (!steps[currentStep]?.sidebarSelector && currentStep > 0) {
+    return null;
+  }
+
+  // Welcome screen is handled via toast, no need to render anything
+  if (currentStep === 0 && !steps[0].sidebarSelector) {
+    setTimeout(() => handleNext(), 2000);
+    return null;
+  }
+  
   return (
-    <>
+    <TooltipProvider>
       <div ref={highlightRef} aria-hidden="true" />
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              {steps[currentStep].icon}
-              <span>{steps[currentStep].title}</span>
-            </DialogTitle>
-            <DialogDescription>
-              Step {currentStep + 1} of {steps.length}
-            </DialogDescription>
-          </DialogHeader>
-          
-          <div className="py-4">
-            <Card>
-              <CardContent className="pt-6">
-                <p className="text-base">{steps[currentStep].description}</p>
-              </CardContent>
-            </Card>
+      <div 
+        ref={tooltipRef} 
+        className="fixed z-50 min-w-[320px] max-w-[400px] rounded-lg border bg-popover p-4 shadow-md"
+      >
+        <div className="flex items-center gap-2 mb-2">
+          {steps[currentStep].icon}
+          <h3 className="font-semibold text-lg">{steps[currentStep].title}</h3>
+        </div>
+        <p className="text-sm text-muted-foreground mb-1">Step {currentStep + 1} of {steps.length}</p>
+        <div className="my-2">
+          <p>{steps[currentStep].description}</p>
+        </div>
+        <div className="flex justify-between items-center mt-4">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleSkip}
+          >
+            Skip Tour
+          </Button>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handlePrevious}
+              disabled={currentStep === 0}
+              className={cn(currentStep === 0 && "invisible")}
+            >
+              <ArrowLeft className="mr-1 h-4 w-4" />
+              Previous
+            </Button>
+            <Button 
+              size="sm"
+              onClick={handleNext}
+            >
+              {currentStep < steps.length - 1 ? (
+                <>
+                  Next
+                  <ArrowRight className="ml-1 h-4 w-4" />
+                </>
+              ) : (
+                'Finish'
+              )}
+            </Button>
           </div>
-          
-          <DialogFooter className="flex justify-between sm:justify-between">
-            <div>
-              <Button
-                variant="outline"
-                onClick={handleSkip}
-                className="mr-2"
-              >
-                Skip Tour
-              </Button>
-            </div>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                onClick={handlePrevious}
-                disabled={currentStep === 0}
-                className={cn(currentStep === 0 && "invisible")}
-              >
-                <ArrowLeft className="mr-2 h-4 w-4" />
-                Previous
-              </Button>
-              <Button onClick={handleNext}>
-                {currentStep < steps.length - 1 ? (
-                  <>
-                    Next
-                    <ArrowRight className="ml-2 h-4 w-4" />
-                  </>
-                ) : (
-                  'Finish'
-                )}
-              </Button>
-            </div>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+        </div>
+      </div>
+    </TooltipProvider>
   );
 };
 

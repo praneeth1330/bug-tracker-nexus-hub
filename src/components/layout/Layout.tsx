@@ -154,6 +154,11 @@ const Layout = ({ children }: LayoutProps) => {
   
   const handleTourComplete = () => {
     setShowTour(false);
+    toast({
+      title: "Tour completed",
+      description: "You can access the documentation anytime to learn more about NexusBug",
+      variant: "default"
+    });
   };
   
   useEffect(() => {
