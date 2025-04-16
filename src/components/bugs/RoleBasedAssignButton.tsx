@@ -51,6 +51,8 @@ const RoleBasedAssignButton = ({
   const handleAssignAttempt = () => {
     if (!canAssignToAnyone) {
       toast.info('As a developer, you can only assign bugs to yourself');
+      // Set the selectedAssigneeId to the current user's ID before calling onAssignToMe
+      setSelectedAssigneeId(currentUserId);
       onAssignToMe();
     } else {
       setDialogOpen(true);
@@ -114,7 +116,7 @@ const RoleBasedAssignButton = ({
             variant="outline" 
             size="sm" 
             className="flex items-center gap-1"
-            onClick={() => onAssignToMe()}
+            onClick={handleAssignAttempt}
             disabled={assigneeId === currentUserId}
           >
             <UserPlus className="h-3 w-3" /> Assign to me

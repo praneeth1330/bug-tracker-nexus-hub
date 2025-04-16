@@ -42,6 +42,12 @@ const MyTasks = () => {
         
         if (!user) {
           setLoading(false);
+          toast({
+            title: "Authentication error",
+            description: "You must be logged in to view your tasks",
+            variant: "destructive"
+          });
+          navigate('/auth');
           return;
         }
         
@@ -128,7 +134,7 @@ const MyTasks = () => {
     };
     
     fetchBugs();
-  }, [toast]);
+  }, [toast, navigate]);
 
   const handleViewBug = (bugId: string) => {
     navigate(`/bugs/${bugId}`);
