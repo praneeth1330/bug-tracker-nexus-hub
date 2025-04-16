@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
@@ -34,6 +33,7 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
   const [hasShownWelcome, setHasShownWelcome] = useState(false);
   const [welcomeToastShown, setWelcomeToastShown] = useState(false);
   const [tourTimedOut, setTourTimedOut] = useState(false);
+  const [welcomeStepComplete, setWelcomeStepComplete] = useState(false);
   
   const getDeveloperSteps = useCallback((): TourStep[] => [
     {
@@ -142,7 +142,7 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
     }
   ], [getDeveloperSteps]);
   
-  const getAdminSteps = useCallback((): TourStep[] => getLeadSteps(), [getLeadSteps]); // Admin sees same tour as lead
+  const getAdminSteps = useCallback((): TourStep[] => getLeadSteps(), [getLeadSteps]);
   
   const getTourSteps = useCallback(() => {
     switch(profile?.role) {
@@ -237,6 +237,7 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
       const timer = setTimeout(() => {
         if (open) {
           console.log("Moving from welcome to step 1 automatically");
+          setWelcomeStepComplete(true);
           handleNext();
         }
       }, 6000);
@@ -356,7 +357,7 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
                   } else {
                     console.warn("Still can't find sidebar item after expand");
                   }
-                }, 500);
+                }, 800); // Increased timeout for sidebar expansion
                 return;
               }
             }
@@ -376,7 +377,10 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
               `[href="${route}"]`,
               `a[to="${route}"]`,
               `a.active`,
-              `a[aria-current="page"]`
+              `a[aria-current="page"]`,
+              `a[href*="${route}"]`,
+              `li a`,
+              `nav a`
             ];
             
             console.log(`Trying alternative selectors for route ${route}:`, altSelectors);
@@ -386,6 +390,19 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
               if (element) {
                 console.log(`Found element using alternative selector ${selector}:`, element);
                 positionElements(element);
+                return;
+              }
+            }
+            
+            // If we can't find the element with selectors, look for text content
+            const allLinks = document.querySelectorAll('a');
+            console.log(`Searching through ${allLinks.length} links for route text`);
+            
+            const routeName = route.replace('/', '').replace(/-/g, ' ');
+            for (const link of allLinks) {
+              if (link.textContent && link.textContent.toLowerCase().includes(routeName.toLowerCase())) {
+                console.log(`Found link with text content matching route: ${routeName}`, link);
+                positionElements(link);
                 return;
               }
             }
@@ -429,16 +446,16 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
                 handleComplete();
               }
             }
-          }, 800);
+          }, 1000); // Increased retry interval
           
           stepChangeTimerRef.current = setTimeout(() => {
             clearInterval(retryInterval);
-          }, maxAttempts * 800 + 100);
+          }, maxAttempts * 1000 + 100);
         }
       };
       
-      // Initial attempt with a delay to allow route navigation to complete
-      const initialTimer = setTimeout(showTooltip, 800);
+      // Initial attempt with a longer delay to allow route navigation to complete
+      const initialTimer = setTimeout(showTooltip, 1200); // Increased initial timeout
       
       // Set a timeout for the entire tour to prevent getting stuck
       if (!tourTimedOut) {
@@ -446,7 +463,7 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
           console.log("Tour timed out, forcing completion");
           setTourTimedOut(true);
           handleComplete();
-        }, 60000); // 1 minute timeout for the entire tour
+        }, 120000); // 2 minutes timeout for the entire tour (increased)
         
         return () => {
           clearTimeout(initialTimer);
@@ -476,8 +493,11 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
     }
   }, [currentStep, steps, open, hideElements, positionElements, handleNext, findElement, tourTimedOut, handleComplete]);
 
-  // Welcome screen is handled via toast, no need to render anything
-  if (currentStep === 0 && !steps[0].sidebarSelector) {
+  // Debug info for welcome step and rendering conditions
+  console.log(`Current step: ${currentStep}, welcomeStepComplete: ${welcomeStepComplete}, welcomeToastShown: ${welcomeToastShown}`);
+  
+  // Welcome screen is handled via toast, no need to render anything if still on welcome step
+  if (currentStep === 0 && !welcomeStepComplete) {
     console.log("Returning null for welcome step");
     return null;
   }

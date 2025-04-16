@@ -27,6 +27,7 @@ const Layout = ({ children }: LayoutProps) => {
   const { settings } = useSettings();
   const tourInitializedRef = useRef(false);
   const settingsLoadedRef = useRef(false);
+  const tourTimerRef = useRef<NodeJS.Timeout | null>(null);
   
   // Function to fetch user settings
   const fetchUserSettings = useCallback(async (userId: string) => {
@@ -72,10 +73,14 @@ const Layout = ({ children }: LayoutProps) => {
           setSidebarCollapsed(false);
           
           // Schedule tour to show after render is complete with longer delay for first-time users
-          setTimeout(() => {
+          if (tourTimerRef.current) {
+            clearTimeout(tourTimerRef.current);
+          }
+          
+          tourTimerRef.current = setTimeout(() => {
             console.log("Showing tour for new user");
             setShowTour(true);
-          }, 2000);
+          }, 3000); // Increased timeout for new users
           
           return newSettings;
         } catch (error) {
@@ -96,10 +101,14 @@ const Layout = ({ children }: LayoutProps) => {
           setSidebarCollapsed(false);
           
           // Schedule tour to show after render is complete with a longer delay to ensure everything is loaded
-          setTimeout(() => {
+          if (tourTimerRef.current) {
+            clearTimeout(tourTimerRef.current);
+          }
+          
+          tourTimerRef.current = setTimeout(() => {
             console.log("Showing tour for returning user with login count < 3");
             setShowTour(true);
-          }, 2000);
+          }, 3000); // Increased timeout for returning users too
           
           // Increment login count
           try {
@@ -179,13 +188,25 @@ const Layout = ({ children }: LayoutProps) => {
         }
       } catch (error) {
         console.error('Session check error:', error);
+        toast({
+          title: "Error",
+          description: "There was a problem loading your profile. Please try refreshing the page.",
+          variant: "destructive"
+        });
       } finally {
         setLoading(false);
       }
     };
     
     checkSession();
-  }, [navigate, fetchUserSettings]);
+    
+    // Clean up any timers when component unmounts
+    return () => {
+      if (tourTimerRef.current) {
+        clearTimeout(tourTimerRef.current);
+      }
+    };
+  }, [navigate, fetchUserSettings, toast]);
   
   // Effect to update page title based on route
   useEffect(() => {
@@ -199,6 +220,7 @@ const Layout = ({ children }: LayoutProps) => {
     else if (path === '/settings') setPageTitle('Settings');
     else if (path === '/profile') setPageTitle('Profile');
     else if (path === '/documentation') setPageTitle('Documentation');
+    else if (path === '/users') setPageTitle('User Management');
     else if (path.startsWith('/bugs/')) setPageTitle('Bug Details');
     else setPageTitle('NexusBug');
   }, [location]);
