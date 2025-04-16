@@ -1,5 +1,5 @@
 
-import { useState, useEffect, ReactNode, useRef } from 'react';
+import { useState, useEffect, ReactNode, useRef, useCallback } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Header from './Header';
@@ -26,6 +26,105 @@ const Layout = ({ children }: LayoutProps) => {
   const { toast } = useToast();
   const { settings } = useSettings();
   const tourInitializedRef = useRef(false);
+  const settingsLoadedRef = useRef(false);
+  
+  // Function to fetch user settings
+  const fetchUserSettings = useCallback(async (userId: string) => {
+    if (settingsLoadedRef.current) return;
+    
+    console.log("Fetching user settings...");
+    try {
+      const { data: userSettingsData, error: settingsError } = await supabase
+        .from('user_settings')
+        .select('*')
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      if (settingsError) {
+        console.error('Error fetching user settings:', settingsError);
+        return null;
+      }
+      
+      settingsLoadedRef.current = true;
+      
+      if (!userSettingsData) {
+        console.log("No user settings found, creating new settings");
+        try {
+          // Create new settings if they don't exist
+          const { data: newSettings, error: createSettingsError } = await supabase
+            .from('user_settings')
+            .insert({
+              user_id: userId,
+              login_count: 1
+            })
+            .select()
+            .single();
+
+          if (createSettingsError) {
+            console.error('Error creating user settings:', createSettingsError);
+            return null;
+          }
+          
+          console.log('New user settings created with login_count = 1');
+          setUserSettings(newSettings);
+          
+          // IMPORTANT: Ensure sidebar is expanded before showing tour
+          setSidebarCollapsed(false);
+          
+          // Schedule tour to show after render is complete
+          setTimeout(() => {
+            setShowTour(true);
+          }, 1000);
+          
+          return newSettings;
+        } catch (error) {
+          console.error('Error in settings creation:', error);
+          return null;
+        }
+      } else {
+        // Settings exist, check login count
+        console.log("User settings found:", userSettingsData);
+        setUserSettings(userSettingsData);
+        
+        const loginCount = userSettingsData.login_count || 0;
+        console.log("Login count:", loginCount);
+        
+        if (loginCount < 3) {
+          console.log("Should show tour, login count is less than 3");
+          // Ensure sidebar is expanded before showing tour
+          setSidebarCollapsed(false);
+          
+          // Schedule tour to show after render is complete
+          setTimeout(() => {
+            setShowTour(true);
+          }, 1000);
+          
+          // Increment login count
+          try {
+            const { error: updateError } = await supabase
+              .from('user_settings')
+              .update({ login_count: loginCount + 1 })
+              .eq('user_id', userId);
+              
+            if (updateError) {
+              console.error('Error updating login count:', updateError);
+            } else {
+              console.log(`Login count incremented to ${loginCount + 1}`);
+            }
+          } catch (error) {
+            console.error('Error in login count update:', error);
+          }
+        } else {
+          console.log("Not showing tour, login count is", loginCount);
+        }
+        
+        return userSettingsData;
+      }
+    } catch (error) {
+      console.error('Error in fetchUserSettings:', error);
+      return null;
+    }
+  }, []);
   
   // Effect for session checking and profile loading
   useEffect(() => {
@@ -63,79 +162,18 @@ const Layout = ({ children }: LayoutProps) => {
             }
             
             setUserProfile(newProfile);
+            
+            // Fetch user settings after profile is created
+            await fetchUserSettings(session.user.id);
           } else {
             console.error('Error fetching profile:', error);
             throw error;
           }
         } else {
           setUserProfile(profile);
-        }
-
-        // Fetch user settings - only once to avoid re-renders
-        if (!userSettings) {
-          console.log("Fetching user settings...");
-          const { data: userSettingsData, error: settingsError } = await supabase
-            .from('user_settings')
-            .select('*')
-            .eq('user_id', session.user.id)
-            .maybeSingle();
-
-          if (settingsError && settingsError.code !== 'PGRST116') {
-            console.error('Error fetching user settings:', settingsError);
-          } else if (!userSettingsData) {
-            console.log("No user settings found, creating new settings");
-            // Create new settings if they don't exist
-            const { data: newSettings, error: createSettingsError } = await supabase
-              .from('user_settings')
-              .insert({
-                user_id: session.user.id,
-                login_count: 1
-              })
-              .select()
-              .single();
-
-            if (createSettingsError) {
-              console.error('Error creating user settings:', createSettingsError);
-            } else {
-              console.log('New user settings created with login_count = 1');
-              setUserSettings(newSettings);
-              
-              // IMPORTANT: Ensure sidebar is expanded before showing tour
-              setSidebarCollapsed(false);
-              
-              // Set the tour initialization flag
-              tourInitializedRef.current = true;
-            }
-          } else {
-            // Settings exist, check login count
-            console.log("User settings found:", userSettingsData);
-            setUserSettings(userSettingsData);
-            const loginCount = userSettingsData.login_count || 0;
-            console.log("Login count:", loginCount);
-            
-            if (loginCount < 3) {
-              console.log("Should show tour, login count is less than 3");
-              // Ensure sidebar is expanded before showing tour
-              setSidebarCollapsed(false);
-              
-              // Set flag for showing tour after render is complete
-              tourInitializedRef.current = true;
-              
-              // Increment login count
-              const { error: updateError } = await supabase
-                .from('user_settings')
-                .update({ login_count: loginCount + 1 })
-                .eq('user_id', session.user.id);
-                
-              if (updateError) {
-                console.error('Error updating login count:', updateError);
-              } else {
-                console.log(`Login count incremented to ${loginCount + 1}`);
-              }
-            } else {
-              console.log("Not showing tour, login count is", loginCount);
-            }
-          }
+          
+          // Fetch user settings after profile is loaded
+          await fetchUserSettings(session.user.id);
         }
       } catch (error) {
         console.error('Session check error:', error);
@@ -145,26 +183,7 @@ const Layout = ({ children }: LayoutProps) => {
     };
     
     checkSession();
-  }, [navigate, userSettings]);
-  
-  // Separate effect to initialize tour after layout is stable
-  useEffect(() => {
-    // Only initialize tour when loading is complete and flag is set
-    if (!loading && tourInitializedRef.current) {
-      console.log("Initializing tour after layout is stable");
-      
-      // Ensure sidebar is expanded
-      setSidebarCollapsed(false);
-      
-      // Give the DOM time to stabilize before showing tour
-      const timer = setTimeout(() => {
-        setShowTour(true);
-        tourInitializedRef.current = false; // Reset flag after use
-      }, 1000); // Increased delay for more stability
-      
-      return () => clearTimeout(timer);
-    }
-  }, [loading]);
+  }, [navigate, fetchUserSettings]);
   
   // Effect to update page title based on route
   useEffect(() => {
@@ -196,14 +215,14 @@ const Layout = ({ children }: LayoutProps) => {
     }
   };
   
-  const handleTourComplete = () => {
+  const handleTourComplete = useCallback(() => {
     setShowTour(false);
     toast({
       title: "Tour completed",
       description: "You can access the documentation anytime to learn more about NexusBug",
       variant: "default"
     });
-  };
+  }, [toast]);
   
   if (loading) {
     return (

@@ -203,12 +203,12 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
 
   // Show welcome toast for the first step only once
   useEffect(() => {
-    if (open && currentStep === 0 && !steps[0].sidebarSelector && !hasShownWelcome) {
+    if (open && currentStep === 0 && !hasShownWelcome) {
       console.log("Showing welcome toast for step 0");
       toast({
         title: steps[0].title,
         description: steps[0].description,
-        duration: 7000, // Increased duration to give more time to read
+        duration: 8000, // Increased duration to give more time to read
       });
       
       setHasShownWelcome(true);
@@ -219,7 +219,7 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
           console.log("Moving from welcome to step 1");
           handleNext();
         }
-      }, 6000);
+      }, 7000);
       
       return () => clearTimeout(timer);
     }
@@ -249,7 +249,7 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
     highlightRef.current.style.pointerEvents = 'none';
     highlightRef.current.style.display = 'block';
     
-    // Animate the sidebar item
+    // Animate the sidebar item - FIX: Use classList instead of direct access
     sidebarItem.classList.add('animate-pulse');
     
     // Position the tooltip next to the sidebar item
@@ -304,8 +304,13 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
                                   sidebar.querySelector('button');
               
               if (toggleButton) {
-                console.log("Found sidebar toggle button, clicking it");
-                toggleButton.click();
+                console.log("Found sidebar toggle button");
+                // FIX: Use standard DOM methods instead of click() method
+                toggleButton.dispatchEvent(new MouseEvent('click', {
+                  bubbles: true,
+                  cancelable: true,
+                  view: window
+                }));
                 
                 // Try again after sidebar expansion animation completes
                 setTimeout(() => {
