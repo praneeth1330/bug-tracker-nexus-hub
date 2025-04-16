@@ -32,6 +32,8 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
   const { toast } = useToast();
   const stepChangeTimerRef = useRef<NodeJS.Timeout | null>(null);
   const [hasShownWelcome, setHasShownWelcome] = useState(false);
+  const [welcomeToastShown, setWelcomeToastShown] = useState(false);
+  const [tourTimedOut, setTourTimedOut] = useState(false);
   
   const getDeveloperSteps = useCallback((): TourStep[] => [
     {
@@ -44,28 +46,28 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
       description: "Your dashboard shows an overview of bugs assigned to you and recent activity. This is your home base for tracking your tasks.",
       icon: <LayoutDashboard className="h-8 w-8 text-primary" />,
       route: "/dashboard",
-      sidebarSelector: "a[href='/dashboard']",
+      sidebarSelector: "[href='/dashboard'], a[href='/dashboard']",
     },
     {
       title: "Bug List",
       description: "View all bugs in the system, filter by status, priority, or assignment. As a developer, you can assign bugs to yourself.",
       icon: <Bug className="h-8 w-8 text-primary" />,
       route: "/bugs",
-      sidebarSelector: "a[href='/bugs']",
+      sidebarSelector: "[href='/bugs'], a[href='/bugs']",
     },
     {
       title: "My Tasks",
       description: "This section shows bugs specifically assigned to you. Focus on your work without distraction.",
       icon: <LayoutList className="h-8 w-8 text-primary" />,
       route: "/my-tasks",
-      sidebarSelector: "a[href='/my-tasks']",
+      sidebarSelector: "[href='/my-tasks'], a[href='/my-tasks']",
     },
     {
       title: "Documentation",
       description: "Visit the documentation page anytime to learn more about how to use NexusBug and understand the role-based permissions.",
       icon: <BookOpen className="h-8 w-8 text-primary" />,
       route: "/documentation",
-      sidebarSelector: "a[href='/documentation']",
+      sidebarSelector: "[href='/documentation'], a[href='/documentation']",
     }
   ], []);
   
@@ -76,28 +78,28 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
       description: "Your dashboard shows an overview of bug statuses and recent activity. As QA, you'll be focused on reporting and verifying bug fixes.",
       icon: <LayoutDashboard className="h-8 w-8 text-primary" />,
       route: "/dashboard",
-      sidebarSelector: "a[href='/dashboard']",
+      sidebarSelector: "[href='/dashboard'], a[href='/dashboard']",
     },
     {
       title: "Report Bug",
       description: "As QA, you can create detailed bug reports with screenshots, steps to reproduce, and expected results.",
       icon: <FileText className="h-8 w-8 text-primary" />,
       route: "/report-bug",
-      sidebarSelector: "a[href='/report-bug']",
+      sidebarSelector: "[href='/report-bug'], a[href='/report-bug']",
     },
     {
       title: "Bug List",
       description: "Review all bugs in the system. As QA, you can close bugs once you've verified the fix is working.",
       icon: <Bug className="h-8 w-8 text-primary" />,
       route: "/bugs",
-      sidebarSelector: "a[href='/bugs']",
+      sidebarSelector: "[href='/bugs'], a[href='/bugs']",
     },
     {
       title: "Documentation",
       description: "Visit the documentation page anytime to learn more about how to use NexusBug and understand the role-based permissions.",
       icon: <BookOpen className="h-8 w-8 text-primary" />,
       route: "/documentation",
-      sidebarSelector: "a[href='/documentation']",
+      sidebarSelector: "[href='/documentation'], a[href='/documentation']",
     }
   ], [getDeveloperSteps]);
   
@@ -108,35 +110,35 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
       description: "Your dashboard provides a complete overview of all bug tracking activities. As a lead, you have enhanced permissions.",
       icon: <LayoutDashboard className="h-8 w-8 text-primary" />,
       route: "/dashboard",
-      sidebarSelector: "a[href='/dashboard']",
+      sidebarSelector: "[href='/dashboard'], a[href='/dashboard']",
     },
     {
       title: "Bug Management",
       description: "As a lead, you can assign bugs to any team member, change status, and manage priorities.",
       icon: <Bug className="h-8 w-8 text-primary" />,
       route: "/bugs",
-      sidebarSelector: "a[href='/bugs']",
+      sidebarSelector: "[href='/bugs'], a[href='/bugs']",
     },
     {
       title: "Team Management",
       description: "Manage your team members and their assignments from the Teams section.",
       icon: <Users className="h-8 w-8 text-primary" />,
       route: "/teams",
-      sidebarSelector: "a[href='/teams']",
+      sidebarSelector: "[href='/teams'], a[href='/teams']",
     },
     {
       title: "User Management",
       description: "As a lead, you can manage users in the system, view their profiles and activities.",
       icon: <Users className="h-8 w-8 text-primary" />,
       route: "/users",
-      sidebarSelector: "a[href='/users']",
+      sidebarSelector: "[href='/users'], a[href='/users']",
     },
     {
       title: "Documentation",
       description: "Visit the documentation page anytime to learn more about how to use NexusBug and understand the role-based permissions.",
       icon: <BookOpen className="h-8 w-8 text-primary" />,
       route: "/documentation",
-      sidebarSelector: "a[href='/documentation']",
+      sidebarSelector: "[href='/documentation'], a[href='/documentation']",
     }
   ], [getDeveloperSteps]);
   
@@ -220,7 +222,7 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
 
   // Show welcome toast for the first step only once
   useEffect(() => {
-    if (open && currentStep === 0 && !hasShownWelcome) {
+    if (open && currentStep === 0 && !hasShownWelcome && !welcomeToastShown) {
       console.log("Showing welcome toast for step 0");
       toast({
         title: steps[0].title,
@@ -228,6 +230,7 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
         duration: 8000, // Increased duration to give more time to read
       });
       
+      setWelcomeToastShown(true);
       setHasShownWelcome(true);
       
       // Move to the next step automatically after a delay
@@ -236,16 +239,22 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
           console.log("Moving from welcome to step 1 automatically");
           handleNext();
         }
-      }, 5000);
+      }, 6000);
       
       return () => clearTimeout(timer);
     }
-  }, [open, currentStep, steps, toast, handleNext, hasShownWelcome]);
+  }, [open, currentStep, steps, toast, handleNext, hasShownWelcome, welcomeToastShown]);
   
   // Helper function to find elements safely
   const findElement = useCallback((selector: string): Element | null => {
     try {
-      return document.querySelector(selector);
+      // Try multiple selector variations to maximize chances of finding the element
+      const element = document.querySelector(selector) || 
+                     document.querySelector(`a[href="${selector.replace(/\[href=['"](.+)['"]\]/, '$1')}"]`) ||
+                     document.querySelector(`a[href="${selector}"]`);
+      
+      console.log(`Searching for element with selector: ${selector}`, element);
+      return element;
     } catch (error) {
       console.error(`Error finding element with selector ${selector}:`, error);
       return null;
@@ -320,14 +329,14 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
         
         if (sidebarItem) {
           // Make sure sidebar is expanded before showing tooltip
-          const sidebar = findElement('aside');
+          const sidebar = document.querySelector('aside') || document.querySelector('.sidebar');
           if (sidebar) {
             const sidebarStyles = window.getComputedStyle(sidebar);
             const isCollapsed = sidebarStyles.width === '64px' || sidebarStyles.width === '4rem' || sidebarStyles.width === '16px';
             
             if (isCollapsed) {
               console.log("Sidebar is collapsed, expanding it");
-              const toggleButton = findElement('button[aria-label="Toggle Sidebar"]') || 
+              const toggleButton = sidebar.querySelector('button[aria-label="Toggle Sidebar"]') || 
                                   sidebar.querySelector('button');
               
               if (toggleButton) {
@@ -359,6 +368,29 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
           console.warn(`Could not find sidebar item with selector ${sidebarSelector}`);
           hideElements();
           
+          // Try multiple selectors based on the route
+          if (steps[currentStep]?.route) {
+            const route = steps[currentStep].route;
+            const altSelectors = [
+              `a[href="${route}"]`,
+              `[href="${route}"]`,
+              `a[to="${route}"]`,
+              `a.active`,
+              `a[aria-current="page"]`
+            ];
+            
+            console.log(`Trying alternative selectors for route ${route}:`, altSelectors);
+            
+            for (const selector of altSelectors) {
+              const element = document.querySelector(selector);
+              if (element) {
+                console.log(`Found element using alternative selector ${selector}:`, element);
+                positionElements(element);
+                return;
+              }
+            }
+          }
+          
           // If we can't find the item, try again a few times
           let attempts = 0;
           const maxAttempts = 5;
@@ -376,10 +408,25 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
               console.warn(`Failed to find sidebar item after ${maxAttempts} attempts`);
               clearInterval(retryInterval);
               
-              // If we still can't find the item after multiple attempts, move to next step
+              // If we still can't find the item after multiple attempts, try one last approach: look for any link that contains the route
+              if (steps[currentStep]?.route) {
+                const route = steps[currentStep].route;
+                const links = document.querySelectorAll('a');
+                for (const link of links) {
+                  if (link.getAttribute('href')?.includes(route as string)) {
+                    console.log(`Found link containing route ${route}:`, link);
+                    positionElements(link);
+                    return;
+                  }
+                }
+              }
+              
+              // If we still can't find anything, force move to next step
+              console.log("Moving to next step after failed attempts to find sidebar item");
               if (currentStep < steps.length - 1) {
-                console.log("Moving to next step since we couldn't find sidebar item");
                 handleNext();
+              } else {
+                handleComplete();
               }
             }
           }, 800);
@@ -392,6 +439,24 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
       
       // Initial attempt with a delay to allow route navigation to complete
       const initialTimer = setTimeout(showTooltip, 800);
+      
+      // Set a timeout for the entire tour to prevent getting stuck
+      if (!tourTimedOut) {
+        const timeoutTimer = setTimeout(() => {
+          console.log("Tour timed out, forcing completion");
+          setTourTimedOut(true);
+          handleComplete();
+        }, 60000); // 1 minute timeout for the entire tour
+        
+        return () => {
+          clearTimeout(initialTimer);
+          clearTimeout(timeoutTimer);
+          if (stepChangeTimerRef.current) {
+            clearTimeout(stepChangeTimerRef.current);
+            stepChangeTimerRef.current = null;
+          }
+        };
+      }
       
       return () => {
         clearTimeout(initialTimer);
@@ -409,7 +474,7 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
       // Hide elements for welcome step or steps without sidebar selectors
       hideElements();
     }
-  }, [currentStep, steps, open, hideElements, positionElements, handleNext, findElement]);
+  }, [currentStep, steps, open, hideElements, positionElements, handleNext, findElement, tourTimedOut, handleComplete]);
 
   // Welcome screen is handled via toast, no need to render anything
   if (currentStep === 0 && !steps[0].sidebarSelector) {

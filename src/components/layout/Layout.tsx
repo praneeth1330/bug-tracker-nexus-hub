@@ -71,11 +71,11 @@ const Layout = ({ children }: LayoutProps) => {
           // IMPORTANT: Ensure sidebar is expanded before showing tour
           setSidebarCollapsed(false);
           
-          // Schedule tour to show after render is complete
+          // Schedule tour to show after render is complete with longer delay for first-time users
           setTimeout(() => {
             console.log("Showing tour for new user");
             setShowTour(true);
-          }, 1000);
+          }, 2000);
           
           return newSettings;
         } catch (error) {
@@ -99,7 +99,7 @@ const Layout = ({ children }: LayoutProps) => {
           setTimeout(() => {
             console.log("Showing tour for returning user with login count < 3");
             setShowTour(true);
-          }, 1500);
+          }, 2000);
           
           // Increment login count
           try {
