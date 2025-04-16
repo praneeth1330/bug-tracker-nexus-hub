@@ -387,6 +387,7 @@ export type Database = {
           font_size: string
           id: string
           language: string
+          login_count: number
           push_notifications: boolean
           theme: string
           timezone: string
@@ -405,6 +406,7 @@ export type Database = {
           font_size?: string
           id?: string
           language?: string
+          login_count?: number
           push_notifications?: boolean
           theme?: string
           timezone?: string
@@ -423,6 +425,7 @@ export type Database = {
           font_size?: string
           id?: string
           language?: string
+          login_count?: number
           push_notifications?: boolean
           theme?: string
           timezone?: string

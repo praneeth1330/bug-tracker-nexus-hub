@@ -3,9 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Tables } from '@/integrations/supabase/types';
 import { useToast } from '@/hooks/use-toast';
 
-type UserSettings = Tables<'user_settings'> & {
-  login_count?: number;
-};
+type UserSettings = Tables<'user_settings'>;
 
 interface SettingsContextType {
   settings: Partial<UserSettings>;
@@ -60,10 +58,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           .maybeSingle();
           
         if (data && !error) {
-          setSettings({
-            ...data,
-            login_count: data.login_count || 0
-          });
+          setSettings(data);
         }
       } catch (error) {
         console.error("Error fetching settings:", error);

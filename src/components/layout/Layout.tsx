@@ -13,15 +13,11 @@ interface LayoutProps {
   children?: ReactNode;
 }
 
-type ExtendedUserSettings = Tables<'user_settings'> & {
-  login_count?: number;
-};
-
 const Layout = ({ children }: LayoutProps) => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [pageTitle, setPageTitle] = useState('Dashboard');
   const [userProfile, setUserProfile] = useState<Tables<'profiles'> | null>(null);
-  const [userSettings, setUserSettings] = useState<ExtendedUserSettings | null>(null);
+  const [userSettings, setUserSettings] = useState<Tables<'user_settings'> | null>(null);
   const [showTour, setShowTour] = useState(false);
   const [loading, setLoading] = useState(true);
   const location = useLocation();
@@ -83,7 +79,8 @@ const Layout = ({ children }: LayoutProps) => {
               const { data: newSettings, error: createSettingsError } = await supabase
                 .from('user_settings')
                 .insert({
-                  user_id: session.user.id
+                  user_id: session.user.id,
+                  login_count: 1
                 })
                 .select()
                 .single();
@@ -91,32 +88,16 @@ const Layout = ({ children }: LayoutProps) => {
               if (createSettingsError) {
                 console.error('Error creating user settings:', createSettingsError);
               } else {
-                setUserSettings({ 
-                  ...newSettings, 
-                  login_count: 1 
-                });
+                setUserSettings(newSettings);
                 setShowTour(true);
-                
-                await supabase
-                  .from('user_settings')
-                  .update({ login_count: 1 })
-                  .eq('user_id', session.user.id)
-                  .then(() => {
-                    console.log('Login count updated successfully');
-                  })
-                  .catch(error => {
-                    console.error('Error updating login count:', error);
-                  });
+                console.log('New user settings created with login_count = 1');
               }
             } else {
               console.error('Error fetching user settings:', settingsError);
             }
           } else if (userSettingsData) {
             const loginCount = userSettingsData.login_count || 0;
-            setUserSettings({ 
-              ...userSettingsData, 
-              login_count: loginCount 
-            });
+            setUserSettings(userSettingsData);
             
             if (loginCount < 3) {
               setShowTour(true);
@@ -124,13 +105,9 @@ const Layout = ({ children }: LayoutProps) => {
               await supabase
                 .from('user_settings')
                 .update({ login_count: loginCount + 1 })
-                .eq('user_id', session.user.id)
-                .then(() => {
-                  console.log('Login count incremented successfully');
-                })
-                .catch(error => {
-                  console.error('Error incrementing login count:', error);
-                });
+                .eq('user_id', session.user.id);
+                
+              console.log('Login count incremented successfully');
             }
           }
         } catch (settingsError) {
