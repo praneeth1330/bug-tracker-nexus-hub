@@ -8,6 +8,7 @@ import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { Tables } from '@/integrations/supabase/types';
 import { useSettings } from '@/context/SettingsContext';
+import AppTour from '../tour/AppTour';
 
 interface LayoutProps {
   children?: ReactNode;
@@ -17,6 +18,8 @@ const Layout = ({ children }: LayoutProps) => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [pageTitle, setPageTitle] = useState('Dashboard');
   const [userProfile, setUserProfile] = useState<Tables<'profiles'> | null>(null);
+  const [userSettings, setUserSettings] = useState<Tables<'user_settings'> | null>(null);
+  const [showTour, setShowTour] = useState(false);
   const [loading, setLoading] = useState(true);
   const location = useLocation();
   const navigate = useNavigate();
@@ -65,6 +68,53 @@ const Layout = ({ children }: LayoutProps) => {
         } else {
           setUserProfile(profile);
         }
+
+        // Fetch user settings
+        const { data: userSettingsData, error: settingsError } = await supabase
+          .from('user_settings')
+          .select('*')
+          .eq('user_id', session.user.id)
+          .single();
+
+        if (settingsError) {
+          // If settings don't exist, create them
+          if (settingsError.code === 'PGRST116') {
+            const { data: newSettings, error: createSettingsError } = await supabase
+              .from('user_settings')
+              .insert({
+                user_id: session.user.id,
+                login_count: 0
+              })
+              .select()
+              .single();
+
+            if (createSettingsError) {
+              console.error('Error creating user settings:', createSettingsError);
+              throw createSettingsError;
+            }
+
+            setUserSettings(newSettings);
+            
+            // Show tour for new users
+            setShowTour(true);
+          } else {
+            console.error('Error fetching user settings:', settingsError);
+            throw settingsError;
+          }
+        } else {
+          setUserSettings(userSettingsData);
+          
+          // Check if tour should be shown (first 3 logins)
+          if (userSettingsData.login_count < 3) {
+            setShowTour(true);
+          }
+          
+          // Update login count
+          await supabase
+            .from('user_settings')
+            .update({ login_count: (userSettingsData.login_count || 0) + 1 })
+            .eq('id', userSettingsData.id);
+        }
         
       } catch (error) {
         console.error('Session check error:', error);
@@ -80,6 +130,10 @@ const Layout = ({ children }: LayoutProps) => {
     setSidebarCollapsed(!sidebarCollapsed);
   };
   
+  const handleTourComplete = () => {
+    setShowTour(false);
+  };
+  
   useEffect(() => {
     const path = location.pathname;
     if (path === '/' || path === '/dashboard') setPageTitle('Dashboard');
@@ -90,6 +144,7 @@ const Layout = ({ children }: LayoutProps) => {
     else if (path === '/my-tasks') setPageTitle('My Tasks');
     else if (path === '/settings') setPageTitle('Settings');
     else if (path === '/profile') setPageTitle('Profile');
+    else if (path === '/documentation') setPageTitle('Documentation');
     else if (path.startsWith('/bugs/')) setPageTitle('Bug Details');
     else setPageTitle('NexusBug');
   }, [location]);
@@ -123,6 +178,10 @@ const Layout = ({ children }: LayoutProps) => {
           {children || <Outlet />}
         </main>
       </div>
+      
+      {showTour && userSettings && (
+        <AppTour userSettings={userSettings} onComplete={handleTourComplete} />
+      )}
     </div>
   );
 };
