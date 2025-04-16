@@ -1,4 +1,3 @@
-
 import { useState, useEffect, ReactNode } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
@@ -14,11 +13,15 @@ interface LayoutProps {
   children?: ReactNode;
 }
 
+type ExtendedUserSettings = Tables<'user_settings'> & {
+  login_count: number;
+};
+
 const Layout = ({ children }: LayoutProps) => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [pageTitle, setPageTitle] = useState('Dashboard');
   const [userProfile, setUserProfile] = useState<Tables<'profiles'> | null>(null);
-  const [userSettings, setUserSettings] = useState<Tables<'user_settings'> | null>(null);
+  const [userSettings, setUserSettings] = useState<ExtendedUserSettings | null>(null);
   const [showTour, setShowTour] = useState(false);
   const [loading, setLoading] = useState(true);
   const location = useLocation();
@@ -43,14 +46,13 @@ const Layout = ({ children }: LayoutProps) => {
           .single();
           
         if (error) {
-          // If profile doesn't exist, create one
           if (error.code === 'PGRST116') {
             const { data: newProfile, error: createError } = await supabase
               .from('profiles')
               .insert({
                 id: session.user.id,
                 name: session.user.email?.split('@')[0] || 'User',
-                role: 'developer' // Default role
+                role: 'developer'
               })
               .select()
               .single();
@@ -69,7 +71,6 @@ const Layout = ({ children }: LayoutProps) => {
           setUserProfile(profile);
         }
 
-        // Fetch user settings
         const { data: userSettingsData, error: settingsError } = await supabase
           .from('user_settings')
           .select('*')
@@ -77,7 +78,6 @@ const Layout = ({ children }: LayoutProps) => {
           .single();
 
         if (settingsError) {
-          // If settings don't exist, create them
           if (settingsError.code === 'PGRST116') {
             const { data: newSettings, error: createSettingsError } = await supabase
               .from('user_settings')
@@ -93,26 +93,23 @@ const Layout = ({ children }: LayoutProps) => {
               throw createSettingsError;
             }
 
-            setUserSettings(newSettings);
+            setUserSettings(newSettings as ExtendedUserSettings);
             
-            // Show tour for new users
             setShowTour(true);
           } else {
             console.error('Error fetching user settings:', settingsError);
             throw settingsError;
           }
         } else {
-          setUserSettings(userSettingsData);
+          setUserSettings(userSettingsData as ExtendedUserSettings);
           
-          // Check if tour should be shown (first 3 logins)
-          if (userSettingsData.login_count < 3) {
+          if ((userSettingsData as ExtendedUserSettings).login_count < 3) {
             setShowTour(true);
           }
           
-          // Update login count
           await supabase
             .from('user_settings')
-            .update({ login_count: (userSettingsData.login_count || 0) + 1 })
+            .update({ login_count: ((userSettingsData as ExtendedUserSettings).login_count || 0) + 1 })
             .eq('id', userSettingsData.id);
         }
         

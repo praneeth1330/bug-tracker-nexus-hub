@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -16,8 +17,13 @@ interface TourStep {
   route?: string;
 }
 
+// Extend UserSettings to include login_count
+type ExtendedUserSettings = Tables<'user_settings'> & {
+  login_count: number;
+};
+
 interface AppTourProps {
-  userSettings: Tables<'user_settings'> | null;
+  userSettings: ExtendedUserSettings | null;
   onComplete: () => void;
 }
 

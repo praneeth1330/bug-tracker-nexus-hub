@@ -1,10 +1,11 @@
-
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Tables } from '@/integrations/supabase/types';
 import { useToast } from '@/hooks/use-toast';
 
-type UserSettings = Tables<'user_settings'>;
+type UserSettings = Tables<'user_settings'> & {
+  login_count?: number;
+};
 
 interface SettingsContextType {
   settings: Partial<UserSettings>;
@@ -26,6 +27,7 @@ const defaultSettings: Partial<UserSettings> = {
   bug_updated: true,
   bug_comments: true,
   bug_resolved: false,
+  login_count: 0,
 };
 
 const SettingsContext = createContext<SettingsContextType>({
@@ -42,7 +44,6 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
 
-  // Load settings from supabase on mount
   useEffect(() => {
     const fetchSettings = async () => {
       try {
@@ -71,7 +72,6 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     fetchSettings();
   }, []);
 
-  // Apply theme when settings change
   useEffect(() => {
     if (loading) return;
 
@@ -82,7 +82,6 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } else if (themeMode === 'light') {
       document.documentElement.classList.remove('dark');
     } else {
-      // System preference
       if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
         document.documentElement.classList.add('dark');
       } else {
@@ -90,7 +89,6 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     }
 
-    // Apply font size
     if (settings.font_size) {
       const fontSizeClass = `text-${settings.font_size}`;
       document.documentElement.classList.remove('text-small', 'text-medium', 'text-large');
@@ -99,7 +97,6 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   }, [settings.theme, settings.font_size, loading]);
 
-  // Update theme when system preference changes
   useEffect(() => {
     if (settings.theme !== 'system') return;
     
