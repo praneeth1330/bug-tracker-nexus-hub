@@ -44,6 +44,7 @@ const Layout = ({ children }: LayoutProps) => {
           
         if (error) {
           if (error.code === 'PGRST116') {
+            // User exists but no profile
             const { data: newProfile, error: createError } = await supabase
               .from('profiles')
               .insert({
@@ -94,6 +95,9 @@ const Layout = ({ children }: LayoutProps) => {
             console.log('New user settings created with login_count = 1');
             setUserSettings(newSettings);
             setShowTour(true); // Show tour for new users
+            
+            // Ensure sidebar is expanded for the tour
+            setSidebarCollapsed(false);
           }
         } else {
           // Settings exist, check login count
@@ -102,6 +106,8 @@ const Layout = ({ children }: LayoutProps) => {
           
           if (loginCount < 3) {
             setShowTour(true);
+            // Ensure sidebar is expanded for the tour
+            setSidebarCollapsed(false);
             
             // Increment login count
             const { error: updateError } = await supabase
@@ -126,8 +132,24 @@ const Layout = ({ children }: LayoutProps) => {
     checkSession();
   }, [navigate]);
   
+  // Make sure sidebar is not collapsed when tour is active
+  useEffect(() => {
+    if (showTour) {
+      setSidebarCollapsed(false);
+    }
+  }, [showTour]);
+  
   const handleToggleSidebar = () => {
-    setSidebarCollapsed(!sidebarCollapsed);
+    // Don't allow collapsing sidebar during tour
+    if (!showTour) {
+      setSidebarCollapsed(!sidebarCollapsed);
+    } else {
+      toast({
+        title: "Tour in progress",
+        description: "Please complete or skip the tour before collapsing the sidebar",
+        variant: "default"
+      });
+    }
   };
   
   const handleTourComplete = () => {
@@ -161,7 +183,7 @@ const Layout = ({ children }: LayoutProps) => {
     <div className="min-h-screen flex bg-background">
       <Sidebar 
         collapsed={sidebarCollapsed} 
-        onToggle={() => setSidebarCollapsed(!sidebarCollapsed)} 
+        onToggle={handleToggleSidebar} 
         userProfile={userProfile}
       />
       
@@ -180,7 +202,7 @@ const Layout = ({ children }: LayoutProps) => {
       </div>
       
       {showTour && userSettings && (
-        <AppTour userSettings={userSettings} onComplete={() => setShowTour(false)} />
+        <AppTour userSettings={userSettings} onComplete={handleTourComplete} />
       )}
     </div>
   );
