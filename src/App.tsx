@@ -19,6 +19,7 @@ import Reports from "./pages/Reports";
 import Settings from "./pages/Settings";
 import MyTasks from "./pages/MyTasks";
 import UserManagement from "./pages/UserManagement";
+import Documentation from "./pages/Documentation";
 import { useUser } from "./hooks/use-user";
 
 // Authentication guard component
@@ -117,6 +118,11 @@ const App = () => (
               <Route path="/users" element={
                 <ProtectedRoute adminOrLeadOnly={true}>
                   <UserManagement />
+                </ProtectedRoute>
+              } />
+              <Route path="/documentation" element={
+                <ProtectedRoute>
+                  <Documentation />
                 </ProtectedRoute>
               } />
             </Route>

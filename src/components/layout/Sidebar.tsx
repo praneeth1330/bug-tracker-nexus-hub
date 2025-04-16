@@ -1,3 +1,4 @@
+
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { 
@@ -7,7 +8,8 @@ import {
   Users, 
   Settings, 
   FileText,
-  UserCog
+  UserCog,
+  BookOpen
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Tables } from '@/integrations/supabase/types';
@@ -111,6 +113,18 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, userProfile }) =
             >
               <FileText className="h-4 w-4" />
               <span className={collapsed ? "hidden" : "block"}>Reports</span>
+            </Link>
+          </li>
+          <li>
+            <Link
+              to="/documentation"
+              className={cn(
+                "flex items-center space-x-3 rounded-md p-2 text-sm hover:bg-accent hover:text-accent-foreground",
+                location.pathname === '/documentation' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'
+              )}
+            >
+              <BookOpen className="h-4 w-4" />
+              <span className={collapsed ? "hidden" : "block"}>Documentation</span>
             </Link>
           </li>
           
