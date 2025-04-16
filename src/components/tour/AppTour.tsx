@@ -159,12 +159,18 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
   const steps = React.useMemo(() => getTourSteps(), [getTourSteps]);
   
   const handleNext = useCallback(() => {
+    console.log(`Moving to next step, current step: ${currentStep}, total steps: ${steps.length}`);
+    
     if (currentStep < steps.length - 1) {
-      setCurrentStep(prev => prev + 1);
-      if (steps[currentStep + 1]?.route) {
-        navigate(steps[currentStep + 1].route as string);
+      const nextStepIndex = currentStep + 1;
+      setCurrentStep(nextStepIndex);
+      
+      if (steps[nextStepIndex]?.route) {
+        console.log(`Navigating to route: ${steps[nextStepIndex].route}`);
+        navigate(steps[nextStepIndex].route as string);
       }
     } else {
+      console.log('Tour completed, calling handleComplete');
       handleComplete();
     }
   }, [currentStep, steps, navigate]);
@@ -179,15 +185,25 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
   }, [currentStep, steps, navigate]);
   
   const handleComplete = useCallback(() => {
+    console.log('Completing tour and cleaning up');
     setOpen(false);
-    onComplete();
-    console.log('Tour completed');
+    
+    // Clean up any pulse animations or highlight effects
+    document.querySelectorAll('a').forEach(item => {
+      item.classList.remove('animate-pulse');
+    });
+    
+    if (highlightRef.current) {
+      highlightRef.current.style.display = 'none';
+    }
     
     // Clear any pending timers
     if (stepChangeTimerRef.current) {
       clearTimeout(stepChangeTimerRef.current);
       stepChangeTimerRef.current = null;
     }
+    
+    onComplete();
   }, [onComplete]);
   
   const handleSkip = useCallback(() => {
@@ -197,6 +213,7 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
   // Navigate to the current step route when tour is open or step changes
   useEffect(() => {
     if (open && steps[currentStep]?.route) {
+      console.log(`Navigating to step ${currentStep} route: ${steps[currentStep].route}`);
       navigate(steps[currentStep].route as string);
     }
   }, [open, steps, currentStep, navigate]);
@@ -216,14 +233,24 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
       // Move to the next step automatically after a delay
       const timer = setTimeout(() => {
         if (open) {
-          console.log("Moving from welcome to step 1");
+          console.log("Moving from welcome to step 1 automatically");
           handleNext();
         }
-      }, 7000);
+      }, 5000);
       
       return () => clearTimeout(timer);
     }
   }, [open, currentStep, steps, toast, handleNext, hasShownWelcome]);
+  
+  // Helper function to find elements safely
+  const findElement = useCallback((selector: string): Element | null => {
+    try {
+      return document.querySelector(selector);
+    } catch (error) {
+      console.error(`Error finding element with selector ${selector}:`, error);
+      return null;
+    }
+  }, []);
   
   // Position the tooltip next to the sidebar item and highlight it
   const positionElements = useCallback((sidebarItem: Element) => {
@@ -249,7 +276,7 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
     highlightRef.current.style.pointerEvents = 'none';
     highlightRef.current.style.display = 'block';
     
-    // Animate the sidebar item - FIX: Use classList instead of direct access
+    // Animate the sidebar item - Use classList instead of direct style manipulation
     sidebarItem.classList.add('animate-pulse');
     
     // Position the tooltip next to the sidebar item
@@ -281,31 +308,31 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
       clearTimeout(stepChangeTimerRef.current);
     }
     
-    // Skip step 0 (welcome) handling as it's handled separately
+    // Skip this for welcome step (handled separately)
     if (open && currentStep > 0 && steps[currentStep]?.sidebarSelector) {
       const sidebarSelector = steps[currentStep].sidebarSelector;
       console.log(`Looking for sidebar element with selector: ${sidebarSelector} for step ${currentStep}`);
       
       // Use a delay to ensure the DOM is ready and route navigation has completed
       const showTooltip = () => {
-        const sidebarItem = document.querySelector(sidebarSelector);
+        const sidebarItem = findElement(sidebarSelector);
         console.log("Found sidebar item:", sidebarItem);
         
         if (sidebarItem) {
           // Make sure sidebar is expanded before showing tooltip
-          const sidebar = document.querySelector('aside');
+          const sidebar = findElement('aside');
           if (sidebar) {
             const sidebarStyles = window.getComputedStyle(sidebar);
             const isCollapsed = sidebarStyles.width === '64px' || sidebarStyles.width === '4rem' || sidebarStyles.width === '16px';
             
             if (isCollapsed) {
-              console.log("Sidebar is collapsed, will try to expand it");
-              const toggleButton = sidebar.querySelector('button[aria-label="Toggle Sidebar"]') || 
+              console.log("Sidebar is collapsed, expanding it");
+              const toggleButton = findElement('button[aria-label="Toggle Sidebar"]') || 
                                   sidebar.querySelector('button');
               
               if (toggleButton) {
                 console.log("Found sidebar toggle button");
-                // FIX: Use standard DOM methods instead of click() method
+                // Use standard DOM events instead of click() method
                 toggleButton.dispatchEvent(new MouseEvent('click', {
                   bubbles: true,
                   cancelable: true,
@@ -314,7 +341,7 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
                 
                 // Try again after sidebar expansion animation completes
                 setTimeout(() => {
-                  const updatedSidebarItem = document.querySelector(sidebarSelector);
+                  const updatedSidebarItem = findElement(sidebarSelector);
                   if (updatedSidebarItem) {
                     positionElements(updatedSidebarItem);
                   } else {
@@ -333,34 +360,38 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
           hideElements();
           
           // If we can't find the item, try again a few times
-          if (!stepChangeTimerRef.current) {
-            let attempts = 0;
-            const maxAttempts = 5;
+          let attempts = 0;
+          const maxAttempts = 5;
+          
+          const retryInterval = setInterval(() => {
+            attempts++;
+            console.log(`Retry attempt ${attempts} for selector ${sidebarSelector}`);
             
-            const retryInterval = setInterval(() => {
-              attempts++;
-              console.log(`Retry attempt ${attempts} for selector ${sidebarSelector}`);
-              
-              const retryItem = document.querySelector(sidebarSelector);
-              if (retryItem) {
-                console.log("Found sidebar item on retry");
-                positionElements(retryItem);
-                clearInterval(retryInterval);
-              } else if (attempts >= maxAttempts) {
-                console.warn(`Failed to find sidebar item after ${maxAttempts} attempts`);
-                clearInterval(retryInterval);
-              }
-            }, 800);
-            
-            stepChangeTimerRef.current = setTimeout(() => {
+            const retryItem = findElement(sidebarSelector);
+            if (retryItem) {
+              console.log("Found sidebar item on retry");
+              positionElements(retryItem);
               clearInterval(retryInterval);
-            }, maxAttempts * 800 + 100);
-          }
+            } else if (attempts >= maxAttempts) {
+              console.warn(`Failed to find sidebar item after ${maxAttempts} attempts`);
+              clearInterval(retryInterval);
+              
+              // If we still can't find the item after multiple attempts, move to next step
+              if (currentStep < steps.length - 1) {
+                console.log("Moving to next step since we couldn't find sidebar item");
+                handleNext();
+              }
+            }
+          }, 800);
+          
+          stepChangeTimerRef.current = setTimeout(() => {
+            clearInterval(retryInterval);
+          }, maxAttempts * 800 + 100);
         }
       };
       
       // Initial attempt with a delay to allow route navigation to complete
-      const initialTimer = setTimeout(showTooltip, 500);
+      const initialTimer = setTimeout(showTooltip, 800);
       
       return () => {
         clearTimeout(initialTimer);
@@ -378,23 +409,7 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
       // Hide elements for welcome step or steps without sidebar selectors
       hideElements();
     }
-  }, [currentStep, steps, open, hideElements, positionElements]);
-
-  // If there's no sidebar selector for the current step and it's not step 0, move to the next step
-  useEffect(() => {
-    // Skip this effect for step 0 (welcome) as it's handled separately
-    if (open && currentStep > 0 && !steps[currentStep]?.sidebarSelector) {
-      console.log(`Step ${currentStep} has no sidebar selector, moving to next step`);
-      
-      const timer = setTimeout(() => {
-        if (open) {
-          handleNext();
-        }
-      }, 1000);
-      
-      return () => clearTimeout(timer);
-    }
-  }, [currentStep, open, steps, handleNext]);
+  }, [currentStep, steps, open, hideElements, positionElements, handleNext, findElement]);
 
   // Welcome screen is handled via toast, no need to render anything
   if (currentStep === 0 && !steps[0].sidebarSelector) {

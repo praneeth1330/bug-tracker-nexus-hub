@@ -73,6 +73,7 @@ const Layout = ({ children }: LayoutProps) => {
           
           // Schedule tour to show after render is complete
           setTimeout(() => {
+            console.log("Showing tour for new user");
             setShowTour(true);
           }, 1000);
           
@@ -94,10 +95,11 @@ const Layout = ({ children }: LayoutProps) => {
           // Ensure sidebar is expanded before showing tour
           setSidebarCollapsed(false);
           
-          // Schedule tour to show after render is complete
+          // Schedule tour to show after render is complete with a longer delay to ensure everything is loaded
           setTimeout(() => {
+            console.log("Showing tour for returning user with login count < 3");
             setShowTour(true);
-          }, 1000);
+          }, 1500);
           
           // Increment login count
           try {
@@ -216,6 +218,7 @@ const Layout = ({ children }: LayoutProps) => {
   };
   
   const handleTourComplete = useCallback(() => {
+    console.log("Tour completed callback in Layout");
     setShowTour(false);
     toast({
       title: "Tour completed",
