@@ -16,9 +16,9 @@ interface TourStep {
   route?: string;
 }
 
-// Extend UserSettings to include login_count
+// Update UserSettings type to include login_count
 type ExtendedUserSettings = Tables<'user_settings'> & {
-  login_count: number;
+  login_count?: number;
 };
 
 interface AppTourProps {
@@ -169,10 +169,10 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
     
     if (userSettings?.id) {
       try {
-        await supabase
-          .from('user_settings')
-          .update({ login_count: (userSettings.login_count || 0) + 1 })
-          .eq('id', userSettings.id);
+        await supabase.rpc('increment_login_count', { 
+          user_id: userSettings.user_id,
+          count: (userSettings.login_count || 0) + 1 
+        });
       } catch (error) {
         console.error('Error updating login count:', error);
       }

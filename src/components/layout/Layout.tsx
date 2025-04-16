@@ -1,4 +1,3 @@
-
 import { useState, useEffect, ReactNode } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
@@ -15,7 +14,7 @@ interface LayoutProps {
 }
 
 type ExtendedUserSettings = Tables<'user_settings'> & {
-  login_count: number;
+  login_count?: number;
 };
 
 const Layout = ({ children }: LayoutProps) => {
@@ -72,21 +71,19 @@ const Layout = ({ children }: LayoutProps) => {
           setUserProfile(profile);
         }
 
-        // Get user settings and check login count
         try {
           const { data: userSettingsData, error: settingsError } = await supabase
             .from('user_settings')
             .select('*')
             .eq('user_id', session.user.id)
-            .single();
+            .maybeSingle();
 
           if (settingsError) {
             if (settingsError.code === 'PGRST116') {
               const { data: newSettings, error: createSettingsError } = await supabase
                 .from('user_settings')
                 .insert({
-                  user_id: session.user.id,
-                  login_count: 1 // First login
+                  user_id: session.user.id
                 })
                 .select()
                 .single();
@@ -94,25 +91,38 @@ const Layout = ({ children }: LayoutProps) => {
               if (createSettingsError) {
                 console.error('Error creating user settings:', createSettingsError);
               } else {
-                setUserSettings(newSettings as ExtendedUserSettings);
-                setShowTour(true); // Show tour for new users
+                setUserSettings({ 
+                  ...newSettings, 
+                  login_count: 1 
+                });
+                setShowTour(true);
+                
+                await supabase.rpc('increment_login_count', { 
+                  user_id: session.user.id, 
+                  count: 1 
+                }).catch(error => {
+                  console.error('Error incrementing login count:', error);
+                });
               }
+            } else {
+              console.error('Error fetching user settings:', settingsError);
             }
           } else if (userSettingsData) {
             const loginCount = userSettingsData.login_count || 0;
-            setUserSettings({ ...userSettingsData, login_count: loginCount } as ExtendedUserSettings);
+            setUserSettings({ 
+              ...userSettingsData, 
+              login_count: loginCount 
+            });
             
-            // Show tour for the first 3 logins
             if (loginCount < 3) {
               setShowTour(true);
               
-              // Increment login count
-              await supabase
-                .from('user_settings')
-                .update({ 
-                  login_count: loginCount + 1 
-                })
-                .eq('user_id', session.user.id);
+              await supabase.rpc('increment_login_count', { 
+                user_id: session.user.id, 
+                count: loginCount + 1 
+              }).catch(error => {
+                console.error('Error incrementing login count:', error);
+              });
             }
           }
         } catch (settingsError) {

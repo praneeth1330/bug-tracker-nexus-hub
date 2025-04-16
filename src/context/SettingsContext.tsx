@@ -4,7 +4,7 @@ import { Tables } from '@/integrations/supabase/types';
 import { useToast } from '@/hooks/use-toast';
 
 type UserSettings = Tables<'user_settings'> & {
-  login_count: number;
+  login_count?: number;
 };
 
 interface SettingsContextType {
@@ -60,7 +60,10 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           .maybeSingle();
           
         if (data && !error) {
-          setSettings(data);
+          setSettings({
+            ...data,
+            login_count: data.login_count || 0
+          });
         }
       } catch (error) {
         console.error("Error fetching settings:", error);
@@ -131,11 +134,13 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return false;
       }
       
+      const { login_count, ...settingsToSave } = settings;
+      
       const { error } = await supabase
         .from("user_settings")
         .upsert({
           user_id: user.id,
-          ...settings
+          ...settingsToSave
         }, {
           onConflict: 'user_id'
         });
