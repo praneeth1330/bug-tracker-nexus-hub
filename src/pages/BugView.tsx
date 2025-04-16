@@ -463,13 +463,18 @@ const BugView = () => {
 
   const updateBugStatusMutation = useMutation({
     mutationFn: async (status: BugStatus) => {
+      console.log("Updating bug status to:", status);
       const { data, error } = await supabase
         .from('bugs')
         .update({ status, updated_at: new Date().toISOString() })
         .eq('id', bugId as string)
         .select();
         
-      if (error) throw error;
+      if (error) {
+        console.error("Error updating bug status:", error);
+        throw error;
+      }
+      console.log("Bug status updated successfully:", data);
       return data;
     },
     onSuccess: () => {
