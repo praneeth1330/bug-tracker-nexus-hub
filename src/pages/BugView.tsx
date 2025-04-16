@@ -760,8 +760,13 @@ const BugView = () => {
     if (currentUser) {
       const role = currentUser.role;
       
-      if (role === 'developer' && (status === 'closed' || status === 'reopened')) {
-        toast.error('Developers cannot close or reopen bugs');
+      if (role === 'developer') {
+        if (status === 'closed' || status === 'reopened') {
+          toast.error('Developers cannot close or reopen bugs');
+          return;
+        }
+        console.log(`Developer attempting to change status to: ${status}`);
+        updateBugStatusMutation.mutate(status);
         return;
       }
       
@@ -773,6 +778,9 @@ const BugView = () => {
       if (role === 'admin' || role === 'lead') {
         updateBugStatusMutation.mutate(status);
       }
+    } else {
+      console.error('No current user found');
+      toast.error('You must be logged in to update bug status');
     }
   };
 
