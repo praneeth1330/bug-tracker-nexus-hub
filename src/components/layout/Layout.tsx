@@ -80,7 +80,8 @@ const Layout = ({ children }: LayoutProps) => {
           tourTimerRef.current = setTimeout(() => {
             console.log("Showing tour for new user");
             setShowTour(true);
-          }, 3000); // Increased timeout for new users
+            tourInitializedRef.current = true;
+          }, 2000); // Shorter timeout to start the tour faster
           
           return newSettings;
         } catch (error) {
@@ -108,7 +109,8 @@ const Layout = ({ children }: LayoutProps) => {
           tourTimerRef.current = setTimeout(() => {
             console.log("Showing tour for returning user with login count < 3");
             setShowTour(true);
-          }, 3000); // Increased timeout for returning users too
+            tourInitializedRef.current = true;
+          }, 2000); // Shorter timeout to start the tour faster
           
           // Increment login count
           try {
@@ -242,6 +244,7 @@ const Layout = ({ children }: LayoutProps) => {
   const handleTourComplete = useCallback(() => {
     console.log("Tour completed callback in Layout");
     setShowTour(false);
+    tourInitializedRef.current = false;
     toast({
       title: "Tour completed",
       description: "You can access the documentation anytime to learn more about NexusBug",

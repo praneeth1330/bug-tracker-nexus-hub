@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,7 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
   const [welcomeToastShown, setWelcomeToastShown] = useState(false);
   const [tourTimedOut, setTourTimedOut] = useState(false);
   const [welcomeStepComplete, setWelcomeStepComplete] = useState(false);
+  const autoAdvanceTimerRef = useRef<NodeJS.Timeout | null>(null);
   
   const getDeveloperSteps = useCallback((): TourStep[] => [
     {
@@ -205,6 +207,11 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
       stepChangeTimerRef.current = null;
     }
     
+    if (autoAdvanceTimerRef.current) {
+      clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
+    
     onComplete();
   }, [onComplete]);
   
@@ -220,6 +227,36 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
     }
   }, [open, steps, currentStep, navigate]);
 
+  // Force complete welcome step and show next step after timeout
+  useEffect(() => {
+    if (open && currentStep === 0 && !welcomeStepComplete) {
+      console.log("Setting up automatic welcome step completion");
+      
+      // Force proceed to next step after welcome is shown
+      const timer = setTimeout(() => {
+        console.log("Auto-completing welcome step and moving to next step");
+        setWelcomeStepComplete(true);
+        setHasShownWelcome(true);
+        setCurrentStep(1);
+        
+        // Navigate to the first actual step
+        if (steps[1] && steps[1].route) {
+          console.log(`Auto-navigating to first step route: ${steps[1].route}`);
+          navigate(steps[1].route as string);
+        }
+      }, 4000); // 4 seconds to show welcome
+      
+      autoAdvanceTimerRef.current = timer;
+      
+      return () => {
+        if (autoAdvanceTimerRef.current) {
+          clearTimeout(autoAdvanceTimerRef.current);
+          autoAdvanceTimerRef.current = null;
+        }
+      };
+    }
+  }, [open, currentStep, welcomeStepComplete, steps, navigate]);
+
   // Show welcome toast for the first step only once
   useEffect(() => {
     if (open && currentStep === 0 && !hasShownWelcome && !welcomeToastShown) {
@@ -231,20 +268,8 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
       });
       
       setWelcomeToastShown(true);
-      setHasShownWelcome(true);
-      
-      // Move to the next step automatically after a delay
-      const timer = setTimeout(() => {
-        if (open) {
-          console.log("Moving from welcome to step 1 automatically");
-          setWelcomeStepComplete(true);
-          handleNext();
-        }
-      }, 6000);
-      
-      return () => clearTimeout(timer);
     }
-  }, [open, currentStep, steps, toast, handleNext, hasShownWelcome, welcomeToastShown]);
+  }, [open, currentStep, steps, toast, hasShownWelcome, welcomeToastShown]);
   
   // Helper function to find elements safely
   const findElement = useCallback((selector: string): Element | null => {
@@ -496,7 +521,7 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
   // Debug info for welcome step and rendering conditions
   console.log(`Current step: ${currentStep}, welcomeStepComplete: ${welcomeStepComplete}, welcomeToastShown: ${welcomeToastShown}`);
   
-  // Welcome screen is handled via toast, no need to render anything if still on welcome step
+  // Don't render anything if still on welcome step and welcome step not complete
   if (currentStep === 0 && !welcomeStepComplete) {
     console.log("Returning null for welcome step");
     return null;
@@ -530,8 +555,8 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
               variant="outline"
               size="sm"
               onClick={handlePrevious}
-              disabled={currentStep === 0}
-              className={cn(currentStep === 0 && "invisible")}
+              disabled={currentStep <= 1} // Disable for first actual step since welcome is hidden
+              className={cn(currentStep <= 1 && "invisible")}
             >
               <ArrowLeft className="mr-1 h-4 w-4" />
               Previous
