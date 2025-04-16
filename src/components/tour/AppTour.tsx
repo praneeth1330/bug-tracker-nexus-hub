@@ -162,19 +162,7 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
     setOpen(false);
     onComplete();
     
-    if (userSettings?.id) {
-      try {
-        // Update login_count
-        await supabase
-          .from('user_settings')
-          .update({ login_count: (userSettings.login_count || 0) + 1 })
-          .eq('user_id', userSettings.user_id);
-        
-        console.log('Tour completed, login count updated');
-      } catch (error) {
-        console.error('Error updating login count:', error);
-      }
-    }
+    console.log('Tour completed');
   };
   
   const handleSkip = () => {

@@ -1,3 +1,4 @@
+
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Tables } from '@/integrations/supabase/types';
@@ -59,6 +60,22 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           
         if (data && !error) {
           setSettings(data);
+        } else if (error && error.code === 'PGRST116') {
+          // If settings don't exist, create default settings with login_count = 0
+          const { data: newSettings, error: createError } = await supabase
+            .from("user_settings")
+            .insert({
+              user_id: user.id,
+              ...defaultSettings
+            })
+            .select()
+            .single();
+            
+          if (newSettings && !createError) {
+            setSettings(newSettings);
+          } else {
+            console.error("Error creating settings:", createError);
+          }
         }
       } catch (error) {
         console.error("Error fetching settings:", error);
@@ -129,14 +146,14 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return false;
       }
       
-      const { login_count, ...settingsToSave } = settings;
+      const settingsToSave = {
+        ...settings,
+        user_id: user.id
+      };
       
       const { error } = await supabase
         .from("user_settings")
-        .upsert({
-          user_id: user.id,
-          ...settingsToSave
-        }, {
+        .upsert(settingsToSave, {
           onConflict: 'user_id'
         });
       

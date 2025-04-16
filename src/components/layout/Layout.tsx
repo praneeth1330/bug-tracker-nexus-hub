@@ -1,3 +1,4 @@
+
 import { useState, useEffect, ReactNode } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
@@ -67,51 +68,53 @@ const Layout = ({ children }: LayoutProps) => {
           setUserProfile(profile);
         }
 
-        try {
-          const { data: userSettingsData, error: settingsError } = await supabase
+        // Fetch user settings
+        const { data: userSettingsData, error: settingsError } = await supabase
+          .from('user_settings')
+          .select('*')
+          .eq('user_id', session.user.id)
+          .maybeSingle();
+
+        if (settingsError && settingsError.code !== 'PGRST116') {
+          console.error('Error fetching user settings:', settingsError);
+        } else if (!userSettingsData) {
+          // Create new settings if they don't exist
+          const { data: newSettings, error: createSettingsError } = await supabase
             .from('user_settings')
-            .select('*')
-            .eq('user_id', session.user.id)
-            .maybeSingle();
+            .insert({
+              user_id: session.user.id,
+              login_count: 1
+            })
+            .select()
+            .single();
 
-          if (settingsError) {
-            if (settingsError.code === 'PGRST116') {
-              const { data: newSettings, error: createSettingsError } = await supabase
-                .from('user_settings')
-                .insert({
-                  user_id: session.user.id,
-                  login_count: 1
-                })
-                .select()
-                .single();
-
-              if (createSettingsError) {
-                console.error('Error creating user settings:', createSettingsError);
-              } else {
-                setUserSettings(newSettings);
-                setShowTour(true);
-                console.log('New user settings created with login_count = 1');
-              }
-            } else {
-              console.error('Error fetching user settings:', settingsError);
-            }
-          } else if (userSettingsData) {
-            const loginCount = userSettingsData.login_count || 0;
-            setUserSettings(userSettingsData);
+          if (createSettingsError) {
+            console.error('Error creating user settings:', createSettingsError);
+          } else {
+            console.log('New user settings created with login_count = 1');
+            setUserSettings(newSettings);
+            setShowTour(true); // Show tour for new users
+          }
+        } else {
+          // Settings exist, check login count
+          setUserSettings(userSettingsData);
+          const loginCount = userSettingsData.login_count || 0;
+          
+          if (loginCount < 3) {
+            setShowTour(true);
             
-            if (loginCount < 3) {
-              setShowTour(true);
+            // Increment login count
+            const { error: updateError } = await supabase
+              .from('user_settings')
+              .update({ login_count: loginCount + 1 })
+              .eq('user_id', session.user.id);
               
-              await supabase
-                .from('user_settings')
-                .update({ login_count: loginCount + 1 })
-                .eq('user_id', session.user.id);
-                
-              console.log('Login count incremented successfully');
+            if (updateError) {
+              console.error('Error updating login count:', updateError);
+            } else {
+              console.log(`Login count incremented to ${loginCount + 1}`);
             }
           }
-        } catch (settingsError) {
-          console.error('Error handling user settings:', settingsError);
         }
       } catch (error) {
         console.error('Session check error:', error);
