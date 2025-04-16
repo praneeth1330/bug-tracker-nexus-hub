@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { ArrowRight, ArrowLeft, Bug, LayoutDashboard, FileText, LayoutList, Users, BookOpen } from 'lucide-react';
@@ -30,8 +30,9 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
   const highlightRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
+  const stepChangeTimerRef = useRef<NodeJS.Timeout | null>(null);
   
-  const getDeveloperSteps = (): TourStep[] => [
+  const getDeveloperSteps = useCallback((): TourStep[] => [
     {
       title: "Welcome to NexusBug",
       description: "This guided tour will help you get started with the bug tracking system. Let's explore the key features you'll need as a developer.",
@@ -65,9 +66,9 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
       route: "/documentation",
       sidebarSelector: "a[href='/documentation']",
     }
-  ];
+  ], []);
   
-  const getQASteps = (): TourStep[] => [
+  const getQASteps = useCallback((): TourStep[] => [
     ...getDeveloperSteps().slice(0, 1),
     {
       title: "Dashboard",
@@ -97,9 +98,9 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
       route: "/documentation",
       sidebarSelector: "a[href='/documentation']",
     }
-  ];
+  ], [getDeveloperSteps]);
   
-  const getLeadSteps = (): TourStep[] => [
+  const getLeadSteps = useCallback((): TourStep[] => [
     ...getDeveloperSteps().slice(0, 1),
     {
       title: "Dashboard",
@@ -136,11 +137,11 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
       route: "/documentation",
       sidebarSelector: "a[href='/documentation']",
     }
-  ];
+  ], [getDeveloperSteps]);
   
-  const getAdminSteps = (): TourStep[] => getLeadSteps(); // Admin sees same tour as lead
+  const getAdminSteps = useCallback((): TourStep[] => getLeadSteps(), [getLeadSteps]); // Admin sees same tour as lead
   
-  const getTourSteps = () => {
+  const getTourSteps = useCallback(() => {
     switch(profile?.role) {
       case 'qa':
         return getQASteps();
@@ -151,11 +152,12 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
       default:
         return getDeveloperSteps(); // Default to developer
     }
-  };
+  }, [profile?.role, getQASteps, getLeadSteps, getAdminSteps, getDeveloperSteps]);
   
-  const steps = getTourSteps();
+  // Memoize steps to prevent unnecessary recalculations
+  const steps = React.useMemo(() => getTourSteps(), [getTourSteps]);
   
-  const handleNext = () => {
+  const handleNext = useCallback(() => {
     if (currentStep < steps.length - 1) {
       setCurrentStep(prev => prev + 1);
       if (steps[currentStep + 1]?.route) {
@@ -164,26 +166,32 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
     } else {
       handleComplete();
     }
-  };
+  }, [currentStep, steps, navigate]);
   
-  const handlePrevious = () => {
+  const handlePrevious = useCallback(() => {
     if (currentStep > 0) {
       setCurrentStep(prev => prev - 1);
       if (steps[currentStep - 1]?.route) {
         navigate(steps[currentStep - 1].route as string);
       }
     }
-  };
+  }, [currentStep, steps, navigate]);
   
-  const handleComplete = async () => {
+  const handleComplete = useCallback(() => {
     setOpen(false);
     onComplete();
     console.log('Tour completed');
-  };
+    
+    // Clear any pending timers
+    if (stepChangeTimerRef.current) {
+      clearTimeout(stepChangeTimerRef.current);
+      stepChangeTimerRef.current = null;
+    }
+  }, [onComplete]);
   
-  const handleSkip = () => {
+  const handleSkip = useCallback(() => {
     handleComplete();
-  };
+  }, [handleComplete]);
   
   // Navigate to the current step route when tour is open or step changes
   useEffect(() => {
@@ -195,6 +203,12 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
   // Position the tooltip next to the sidebar item and highlight it
   useEffect(() => {
     console.log("Current step:", currentStep, "Open:", open);
+    
+    // Clean up any previous timers on each effect run
+    if (stepChangeTimerRef.current) {
+      clearTimeout(stepChangeTimerRef.current);
+      stepChangeTimerRef.current = null;
+    }
     
     if (open && steps[currentStep]?.sidebarSelector) {
       const sidebarSelector = steps[currentStep].sidebarSelector;
@@ -219,11 +233,17 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
               const toggleButton = document.querySelector('button[aria-label="Toggle Sidebar"]') || 
                                    sidebar.querySelector('button');
               if (toggleButton) {
-                toggleButton.click();
-                console.log("Clicked sidebar toggle button");
+                // Use dispatchEvent instead of click()
+                const clickEvent = new MouseEvent('click', {
+                  bubbles: true,
+                  cancelable: true,
+                  view: window
+                });
+                toggleButton.dispatchEvent(clickEvent);
+                console.log("Dispatched click event on sidebar toggle button");
                 
                 // Give it a moment to expand before positioning
-                setTimeout(() => positionElements(sidebarItem), 300);
+                stepChangeTimerRef.current = setTimeout(() => positionElements(sidebarItem), 300);
                 return;
               }
             }
@@ -240,10 +260,13 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
       positionTooltip();
       
       // Try again after a short delay to ensure DOM is fully rendered
-      const retryTimer = setTimeout(positionTooltip, 500);
+      stepChangeTimerRef.current = setTimeout(positionTooltip, 500);
       
       return () => {
-        clearTimeout(retryTimer);
+        if (stepChangeTimerRef.current) {
+          clearTimeout(stepChangeTimerRef.current);
+          stepChangeTimerRef.current = null;
+        }
       };
     } else if (currentStep === 0) {
       // First step (welcome) is shown as a toast, hide elements
@@ -260,11 +283,16 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
       });
       
       hideElements();
+      
+      if (stepChangeTimerRef.current) {
+        clearTimeout(stepChangeTimerRef.current);
+        stepChangeTimerRef.current = null;
+      }
     };
   }, [currentStep, steps, open]);
   
   // Helper function to position tooltip and highlight
-  const positionElements = (sidebarItem: Element) => {
+  const positionElements = useCallback((sidebarItem: Element) => {
     if (!highlightRef.current || !tooltipRef.current) return;
     
     // Get position of sidebar item
@@ -294,20 +322,25 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
     tooltipRef.current.style.display = 'block';
     tooltipRef.current.style.opacity = '1';
     tooltipRef.current.style.visibility = 'visible';
-  };
+  }, []);
   
   // Helper function to hide elements
-  const hideElements = () => {
+  const hideElements = useCallback(() => {
     if (highlightRef.current) {
       highlightRef.current.style.display = 'none';
     }
     if (tooltipRef.current) {
       tooltipRef.current.style.display = 'none';
     }
-  };
+  }, []);
   
   // When there's no selector in the first step, show welcome toast instead
   useEffect(() => {
+    // Clean up any previous timers
+    if (stepChangeTimerRef.current) {
+      clearTimeout(stepChangeTimerRef.current);
+    }
+    
     if (open && currentStep === 0 && !steps[0].sidebarSelector) {
       console.log("Showing welcome toast for step 0");
       toast({
@@ -317,25 +350,44 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
       });
       
       // Move to the next step automatically after a delay
-      const timer = setTimeout(() => {
-        handleNext();
-      }, 4000); // Increased from 3000 to 4000 to give users more time to read
+      stepChangeTimerRef.current = setTimeout(() => {
+        if (open) { // Check if tour is still open
+          handleNext();
+        }
+      }, 5000); // Increased from 4000 to 5000 to give users more time to read
       
-      return () => clearTimeout(timer);
+      return () => {
+        if (stepChangeTimerRef.current) {
+          clearTimeout(stepChangeTimerRef.current);
+          stepChangeTimerRef.current = null;
+        }
+      };
     }
-  }, [open, currentStep, steps, toast]);
+  }, [open, currentStep, steps, toast, handleNext]);
 
   // If there's no sidebar selector for the current step and it's not step 0, move to the next step
   useEffect(() => {
+    // Clean up any previous timers
+    if (stepChangeTimerRef.current) {
+      clearTimeout(stepChangeTimerRef.current);
+    }
+    
     if (open && currentStep > 0 && !steps[currentStep]?.sidebarSelector) {
       console.log("No sidebar selector for step", currentStep, "moving to next step");
-      const timer = setTimeout(() => {
-        handleNext();
+      stepChangeTimerRef.current = setTimeout(() => {
+        if (open) { // Check if tour is still open
+          handleNext();
+        }
       }, 500);
       
-      return () => clearTimeout(timer);
+      return () => {
+        if (stepChangeTimerRef.current) {
+          clearTimeout(stepChangeTimerRef.current);
+          stepChangeTimerRef.current = null;
+        }
+      };
     }
-  }, [currentStep, open, steps]);
+  }, [currentStep, open, steps, handleNext]);
 
   // Welcome screen is handled via toast, no need to render anything
   if (currentStep === 0 && !steps[0].sidebarSelector) {
@@ -397,4 +449,4 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
   );
 };
 
-export default AppTour;
+export default React.memo(AppTour);
