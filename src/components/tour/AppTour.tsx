@@ -178,7 +178,6 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
   const handleComplete = async () => {
     setOpen(false);
     onComplete();
-    
     console.log('Tour completed');
   };
   
@@ -196,42 +195,56 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
   // Position the tooltip next to the sidebar item and highlight it
   useEffect(() => {
     console.log("Current step:", currentStep, "Open:", open);
-    console.log("Current step selector:", steps[currentStep]?.sidebarSelector);
     
     if (open && steps[currentStep]?.sidebarSelector) {
       const sidebarSelector = steps[currentStep].sidebarSelector;
       console.log("Looking for sidebar element with selector:", sidebarSelector);
-      const sidebarItem = document.querySelector(sidebarSelector);
-      console.log("Found sidebar item:", sidebarItem);
       
-      if (sidebarItem && highlightRef.current && tooltipRef.current) {
-        console.log("Positioning tooltip and highlight");
+      // Use setTimeout to ensure DOM is ready
+      const positionTooltip = () => {
+        const sidebarItem = document.querySelector(sidebarSelector);
+        console.log("Found sidebar item:", sidebarItem);
         
-        // Make sure the sidebar is expanded
-        const sidebar = document.querySelector('aside');
-        if (sidebar) {
-          const sidebarStyles = window.getComputedStyle(sidebar);
-          // Check if sidebar is collapsed
-          if (sidebarStyles.width === '64px' || sidebarStyles.width === '4rem' || sidebarStyles.width === '16px') {
-            console.log("Sidebar is collapsed, attempting to expand it");
-            // Expand sidebar programmatically
-            const toggleButton = sidebar.querySelector('button');
-            if (toggleButton) {
-              toggleButton.click();
-              console.log("Clicked sidebar toggle button");
-              
-              // Give it a moment to expand before positioning
-              setTimeout(() => positionElements(sidebarItem), 300);
-              return;
+        if (sidebarItem && highlightRef.current && tooltipRef.current) {
+          console.log("Positioning tooltip and highlight");
+          
+          // Make sure the sidebar is expanded
+          const sidebar = document.querySelector('aside');
+          if (sidebar) {
+            const sidebarStyles = window.getComputedStyle(sidebar);
+            // Check if sidebar is collapsed
+            if (sidebarStyles.width === '64px' || sidebarStyles.width === '4rem' || sidebarStyles.width === '16px') {
+              console.log("Sidebar is collapsed, attempting to expand it");
+              // Expand sidebar programmatically
+              const toggleButton = document.querySelector('button[aria-label="Toggle Sidebar"]') || 
+                                   sidebar.querySelector('button');
+              if (toggleButton) {
+                toggleButton.click();
+                console.log("Clicked sidebar toggle button");
+                
+                // Give it a moment to expand before positioning
+                setTimeout(() => positionElements(sidebarItem), 300);
+                return;
+              }
             }
           }
+          
+          positionElements(sidebarItem);
+        } else {
+          hideElements();
+          console.log("Could not find sidebar item or refs are null");
         }
-        
-        positionElements(sidebarItem);
-      } else {
-        hideElements();
-        console.log("Could not find sidebar item or refs are null");
-      }
+      };
+      
+      // Initial attempt
+      positionTooltip();
+      
+      // Try again after a short delay to ensure DOM is fully rendered
+      const retryTimer = setTimeout(positionTooltip, 500);
+      
+      return () => {
+        clearTimeout(retryTimer);
+      };
     } else if (currentStep === 0) {
       // First step (welcome) is shown as a toast, hide elements
       hideElements();
@@ -279,6 +292,8 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
     tooltipRef.current.style.left = `${rect.left + rect.width + 20}px`;
     tooltipRef.current.style.zIndex = '10000';
     tooltipRef.current.style.display = 'block';
+    tooltipRef.current.style.opacity = '1';
+    tooltipRef.current.style.visibility = 'visible';
   };
   
   // Helper function to hide elements
@@ -304,7 +319,7 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
       // Move to the next step automatically after a delay
       const timer = setTimeout(() => {
         handleNext();
-      }, 3000);
+      }, 4000); // Increased from 3000 to 4000 to give users more time to read
       
       return () => clearTimeout(timer);
     }
@@ -333,7 +348,7 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
       <div ref={highlightRef} aria-hidden="true" />
       <div 
         ref={tooltipRef} 
-        className="fixed z-50 min-w-[320px] max-w-[400px] rounded-lg border bg-popover p-4 shadow-md"
+        className="fixed z-50 min-w-[320px] max-w-[400px] rounded-lg border bg-popover p-4 shadow-md animate-in fade-in-0"
       >
         <div className="flex items-center gap-2 mb-2">
           {steps[currentStep].icon}

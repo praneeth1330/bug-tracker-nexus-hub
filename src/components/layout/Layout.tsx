@@ -96,10 +96,14 @@ const Layout = ({ children }: LayoutProps) => {
           } else {
             console.log('New user settings created with login_count = 1');
             setUserSettings(newSettings);
-            setShowTour(true); // Show tour for new users
             
-            // Ensure sidebar is expanded for the tour
+            // IMPORTANT: Ensure sidebar is expanded before showing tour
             setSidebarCollapsed(false);
+            
+            // Set a small delay before showing the tour to ensure sidebar is expanded
+            setTimeout(() => {
+              setShowTour(true); // Show tour for new users
+            }, 500);
           }
         } else {
           // Settings exist, check login count
@@ -109,10 +113,15 @@ const Layout = ({ children }: LayoutProps) => {
           console.log("Login count:", loginCount);
           
           if (loginCount < 3) {
-            console.log("Showing tour, login count is less than 3");
-            setShowTour(true);
-            // Ensure sidebar is expanded for the tour
+            console.log("Should show tour, login count is less than 3");
+            // Ensure sidebar is expanded before showing tour
             setSidebarCollapsed(false);
+            
+            // Set a small delay before showing the tour to ensure sidebar is expanded
+            setTimeout(() => {
+              setShowTour(true); // Show tour for new users
+              console.log("Tour enabled");
+            }, 500);
             
             // Increment login count
             const { error: updateError } = await supabase
