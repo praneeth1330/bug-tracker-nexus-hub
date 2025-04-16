@@ -97,12 +97,16 @@ const Layout = ({ children }: LayoutProps) => {
                 });
                 setShowTour(true);
                 
-                await supabase.rpc('increment_login_count', { 
-                  user_id: session.user.id, 
-                  count: 1 
-                }).catch(error => {
-                  console.error('Error incrementing login count:', error);
-                });
+                await supabase
+                  .from('user_settings')
+                  .update({ login_count: 1 })
+                  .eq('user_id', session.user.id)
+                  .then(() => {
+                    console.log('Login count updated successfully');
+                  })
+                  .catch(error => {
+                    console.error('Error updating login count:', error);
+                  });
               }
             } else {
               console.error('Error fetching user settings:', settingsError);
@@ -117,12 +121,16 @@ const Layout = ({ children }: LayoutProps) => {
             if (loginCount < 3) {
               setShowTour(true);
               
-              await supabase.rpc('increment_login_count', { 
-                user_id: session.user.id, 
-                count: loginCount + 1 
-              }).catch(error => {
-                console.error('Error incrementing login count:', error);
-              });
+              await supabase
+                .from('user_settings')
+                .update({ login_count: loginCount + 1 })
+                .eq('user_id', session.user.id)
+                .then(() => {
+                  console.log('Login count incremented successfully');
+                })
+                .catch(error => {
+                  console.error('Error incrementing login count:', error);
+                });
             }
           }
         } catch (settingsError) {

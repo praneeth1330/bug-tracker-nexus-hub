@@ -502,6 +502,10 @@ export type Database = {
           created_at: string
         }[]
       }
+      increment_login_count: {
+        Args: { user_id: string; count: number }
+        Returns: undefined
+      }
       is_admin: {
         Args: Record<PropertyKey, never>
         Returns: boolean

@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -169,10 +170,17 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
     
     if (userSettings?.id) {
       try {
-        await supabase.rpc('increment_login_count', { 
-          user_id: userSettings.user_id,
-          count: (userSettings.login_count || 0) + 1 
-        });
+        // Update login_count directly instead of using RPC
+        await supabase
+          .from('user_settings')
+          .update({ login_count: (userSettings.login_count || 0) + 1 })
+          .eq('user_id', userSettings.user_id)
+          .then(() => {
+            console.log('Tour completed, login count updated');
+          })
+          .catch(error => {
+            console.error('Error updating login count:', error);
+          });
       } catch (error) {
         console.error('Error updating login count:', error);
       }
