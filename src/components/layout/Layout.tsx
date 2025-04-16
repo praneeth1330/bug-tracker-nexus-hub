@@ -27,6 +27,7 @@ const Layout = ({ children }: LayoutProps) => {
   const { settings } = useSettings();
   const tourInitializedRef = useRef(false);
   
+  // Effect for session checking and profile loading
   useEffect(() => {
     const checkSession = async () => {
       try {
@@ -102,7 +103,7 @@ const Layout = ({ children }: LayoutProps) => {
               // IMPORTANT: Ensure sidebar is expanded before showing tour
               setSidebarCollapsed(false);
               
-              // Set show tour flag but wait until everything else is ready
+              // Set the tour initialization flag
               tourInitializedRef.current = true;
             }
           } else {
@@ -144,32 +145,44 @@ const Layout = ({ children }: LayoutProps) => {
     };
     
     checkSession();
-  }, [navigate]);
+  }, [navigate, userSettings]);
   
-  // Separate useEffect to handle tour initialization after render is stable
+  // Separate effect to initialize tour after layout is stable
   useEffect(() => {
-    // Only run this effect when loading is complete and tour should be initialized
-    if (!loading && tourInitializedRef.current && userSettings) {
-      // Small delay to ensure DOM is ready
+    // Only initialize tour when loading is complete and flag is set
+    if (!loading && tourInitializedRef.current) {
+      console.log("Initializing tour after layout is stable");
+      
+      // Ensure sidebar is expanded
+      setSidebarCollapsed(false);
+      
+      // Give the DOM time to stabilize before showing tour
       const timer = setTimeout(() => {
-        console.log("Showing tour after layout is stable");
         setShowTour(true);
-        // Reset initialization flag
-        tourInitializedRef.current = false;
-      }, 500);
+        tourInitializedRef.current = false; // Reset flag after use
+      }, 1000); // Increased delay for more stability
       
       return () => clearTimeout(timer);
     }
-  }, [loading, userSettings]);
+  }, [loading]);
   
-  // Make sure sidebar is not collapsed when tour is active
+  // Effect to update page title based on route
   useEffect(() => {
-    if (showTour) {
-      console.log("Ensuring sidebar is expanded for tour");
-      setSidebarCollapsed(false);
-    }
-  }, [showTour]);
+    const path = location.pathname;
+    if (path === '/' || path === '/dashboard') setPageTitle('Dashboard');
+    else if (path === '/bugs') setPageTitle('Bugs');
+    else if (path === '/report-bug') setPageTitle('Report Bug');
+    else if (path === '/teams') setPageTitle('Teams');
+    else if (path === '/reports') setPageTitle('Reports');
+    else if (path === '/my-tasks') setPageTitle('My Tasks');
+    else if (path === '/settings') setPageTitle('Settings');
+    else if (path === '/profile') setPageTitle('Profile');
+    else if (path === '/documentation') setPageTitle('Documentation');
+    else if (path.startsWith('/bugs/')) setPageTitle('Bug Details');
+    else setPageTitle('NexusBug');
+  }, [location]);
   
+  // Handle sidebar toggle with tour check
   const handleToggleSidebar = () => {
     // Don't allow collapsing sidebar during tour
     if (!showTour) {
@@ -191,21 +204,6 @@ const Layout = ({ children }: LayoutProps) => {
       variant: "default"
     });
   };
-  
-  useEffect(() => {
-    const path = location.pathname;
-    if (path === '/' || path === '/dashboard') setPageTitle('Dashboard');
-    else if (path === '/bugs') setPageTitle('Bugs');
-    else if (path === '/report-bug') setPageTitle('Report Bug');
-    else if (path === '/teams') setPageTitle('Teams');
-    else if (path === '/reports') setPageTitle('Reports');
-    else if (path === '/my-tasks') setPageTitle('My Tasks');
-    else if (path === '/settings') setPageTitle('Settings');
-    else if (path === '/profile') setPageTitle('Profile');
-    else if (path === '/documentation') setPageTitle('Documentation');
-    else if (path.startsWith('/bugs/')) setPageTitle('Bug Details');
-    else setPageTitle('NexusBug');
-  }, [location]);
   
   if (loading) {
     return (

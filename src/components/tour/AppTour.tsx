@@ -31,6 +31,7 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
   const tooltipRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
   const stepChangeTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const [hasShownWelcome, setHasShownWelcome] = useState(false);
   
   const getDeveloperSteps = useCallback((): TourStep[] => [
     {
@@ -199,104 +200,41 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
       navigate(steps[currentStep].route as string);
     }
   }, [open, steps, currentStep, navigate]);
-  
-  // Position the tooltip next to the sidebar item and highlight it
+
+  // Show welcome toast for the first step only once
   useEffect(() => {
-    console.log("Current step:", currentStep, "Open:", open);
-    
-    // Clean up any previous timers on each effect run
-    if (stepChangeTimerRef.current) {
-      clearTimeout(stepChangeTimerRef.current);
-      stepChangeTimerRef.current = null;
-    }
-    
-    if (open && steps[currentStep]?.sidebarSelector) {
-      const sidebarSelector = steps[currentStep].sidebarSelector;
-      console.log("Looking for sidebar element with selector:", sidebarSelector);
-      
-      // Use setTimeout to ensure DOM is ready
-      const positionTooltip = () => {
-        const sidebarItem = document.querySelector(sidebarSelector);
-        console.log("Found sidebar item:", sidebarItem);
-        
-        if (sidebarItem && highlightRef.current && tooltipRef.current) {
-          console.log("Positioning tooltip and highlight");
-          
-          // Make sure the sidebar is expanded
-          const sidebar = document.querySelector('aside');
-          if (sidebar) {
-            const sidebarStyles = window.getComputedStyle(sidebar);
-            // Check if sidebar is collapsed
-            if (sidebarStyles.width === '64px' || sidebarStyles.width === '4rem' || sidebarStyles.width === '16px') {
-              console.log("Sidebar is collapsed, attempting to expand it");
-              // Expand sidebar programmatically
-              const toggleButton = document.querySelector('button[aria-label="Toggle Sidebar"]') || 
-                                   sidebar.querySelector('button');
-              if (toggleButton) {
-                // Use dispatchEvent instead of click()
-                const clickEvent = new MouseEvent('click', {
-                  bubbles: true,
-                  cancelable: true,
-                  view: window
-                });
-                toggleButton.dispatchEvent(clickEvent);
-                console.log("Dispatched click event on sidebar toggle button");
-                
-                // Give it a moment to expand before positioning
-                stepChangeTimerRef.current = setTimeout(() => positionElements(sidebarItem), 300);
-                return;
-              }
-            }
-          }
-          
-          positionElements(sidebarItem);
-        } else {
-          hideElements();
-          console.log("Could not find sidebar item or refs are null");
-        }
-      };
-      
-      // Initial attempt
-      positionTooltip();
-      
-      // Try again after a short delay to ensure DOM is fully rendered
-      stepChangeTimerRef.current = setTimeout(positionTooltip, 500);
-      
-      return () => {
-        if (stepChangeTimerRef.current) {
-          clearTimeout(stepChangeTimerRef.current);
-          stepChangeTimerRef.current = null;
-        }
-      };
-    } else if (currentStep === 0) {
-      // First step (welcome) is shown as a toast, hide elements
-      hideElements();
-    } else {
-      hideElements();
-    }
-    
-    // Clean up function
-    return () => {
-      const sidebarItems = document.querySelectorAll('a');
-      sidebarItems.forEach(item => {
-        item.classList.remove('animate-pulse');
+    if (open && currentStep === 0 && !steps[0].sidebarSelector && !hasShownWelcome) {
+      console.log("Showing welcome toast for step 0");
+      toast({
+        title: steps[0].title,
+        description: steps[0].description,
+        duration: 7000, // Increased duration to give more time to read
       });
       
-      hideElements();
+      setHasShownWelcome(true);
       
-      if (stepChangeTimerRef.current) {
-        clearTimeout(stepChangeTimerRef.current);
-        stepChangeTimerRef.current = null;
-      }
-    };
-  }, [currentStep, steps, open]);
+      // Move to the next step automatically after a delay
+      const timer = setTimeout(() => {
+        if (open) {
+          console.log("Moving from welcome to step 1");
+          handleNext();
+        }
+      }, 6000);
+      
+      return () => clearTimeout(timer);
+    }
+  }, [open, currentStep, steps, toast, handleNext, hasShownWelcome]);
   
-  // Helper function to position tooltip and highlight
+  // Position the tooltip next to the sidebar item and highlight it
   const positionElements = useCallback((sidebarItem: Element) => {
-    if (!highlightRef.current || !tooltipRef.current) return;
+    if (!highlightRef.current || !tooltipRef.current) {
+      console.log("Refs not available for positioning");
+      return;
+    }
     
     // Get position of sidebar item
     const rect = sidebarItem.getBoundingClientRect();
+    console.log("Sidebar item position:", rect);
     
     // Create highlight effect around the sidebar element
     highlightRef.current.style.position = 'fixed';
@@ -322,6 +260,8 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
     tooltipRef.current.style.display = 'block';
     tooltipRef.current.style.opacity = '1';
     tooltipRef.current.style.visibility = 'visible';
+    
+    console.log("Positioned tooltip and highlight");
   }, []);
   
   // Helper function to hide elements
@@ -334,58 +274,120 @@ const AppTour: React.FC<AppTourProps> = ({ userSettings, onComplete }) => {
     }
   }, []);
   
-  // When there's no selector in the first step, show welcome toast instead
+  // Force show tooltip for current step if it's not welcome
   useEffect(() => {
     // Clean up any previous timers
     if (stepChangeTimerRef.current) {
       clearTimeout(stepChangeTimerRef.current);
     }
     
-    if (open && currentStep === 0 && !steps[0].sidebarSelector) {
-      console.log("Showing welcome toast for step 0");
-      toast({
-        title: steps[0].title,
-        description: steps[0].description,
-        duration: 6000,
-      });
+    // Skip step 0 (welcome) handling as it's handled separately
+    if (open && currentStep > 0 && steps[currentStep]?.sidebarSelector) {
+      const sidebarSelector = steps[currentStep].sidebarSelector;
+      console.log(`Looking for sidebar element with selector: ${sidebarSelector} for step ${currentStep}`);
       
-      // Move to the next step automatically after a delay
-      stepChangeTimerRef.current = setTimeout(() => {
-        if (open) { // Check if tour is still open
-          handleNext();
+      // Use a delay to ensure the DOM is ready and route navigation has completed
+      const showTooltip = () => {
+        const sidebarItem = document.querySelector(sidebarSelector);
+        console.log("Found sidebar item:", sidebarItem);
+        
+        if (sidebarItem) {
+          // Make sure sidebar is expanded before showing tooltip
+          const sidebar = document.querySelector('aside');
+          if (sidebar) {
+            const sidebarStyles = window.getComputedStyle(sidebar);
+            const isCollapsed = sidebarStyles.width === '64px' || sidebarStyles.width === '4rem' || sidebarStyles.width === '16px';
+            
+            if (isCollapsed) {
+              console.log("Sidebar is collapsed, will try to expand it");
+              const toggleButton = sidebar.querySelector('button[aria-label="Toggle Sidebar"]') || 
+                                  sidebar.querySelector('button');
+              
+              if (toggleButton) {
+                console.log("Found sidebar toggle button, clicking it");
+                toggleButton.click();
+                
+                // Try again after sidebar expansion animation completes
+                setTimeout(() => {
+                  const updatedSidebarItem = document.querySelector(sidebarSelector);
+                  if (updatedSidebarItem) {
+                    positionElements(updatedSidebarItem);
+                  } else {
+                    console.warn("Still can't find sidebar item after expand");
+                  }
+                }, 500);
+                return;
+              }
+            }
+          }
+          
+          // Position the tooltip and highlight
+          positionElements(sidebarItem);
+        } else {
+          console.warn(`Could not find sidebar item with selector ${sidebarSelector}`);
+          hideElements();
+          
+          // If we can't find the item, try again a few times
+          if (!stepChangeTimerRef.current) {
+            let attempts = 0;
+            const maxAttempts = 5;
+            
+            const retryInterval = setInterval(() => {
+              attempts++;
+              console.log(`Retry attempt ${attempts} for selector ${sidebarSelector}`);
+              
+              const retryItem = document.querySelector(sidebarSelector);
+              if (retryItem) {
+                console.log("Found sidebar item on retry");
+                positionElements(retryItem);
+                clearInterval(retryInterval);
+              } else if (attempts >= maxAttempts) {
+                console.warn(`Failed to find sidebar item after ${maxAttempts} attempts`);
+                clearInterval(retryInterval);
+              }
+            }, 800);
+            
+            stepChangeTimerRef.current = setTimeout(() => {
+              clearInterval(retryInterval);
+            }, maxAttempts * 800 + 100);
+          }
         }
-      }, 5000); // Increased from 4000 to 5000 to give users more time to read
+      };
+      
+      // Initial attempt with a delay to allow route navigation to complete
+      const initialTimer = setTimeout(showTooltip, 500);
       
       return () => {
+        clearTimeout(initialTimer);
         if (stepChangeTimerRef.current) {
           clearTimeout(stepChangeTimerRef.current);
           stepChangeTimerRef.current = null;
         }
+        
+        // Clean up any pulse animations
+        document.querySelectorAll('a').forEach(item => {
+          item.classList.remove('animate-pulse');
+        });
       };
+    } else if (currentStep === 0 || !steps[currentStep]?.sidebarSelector) {
+      // Hide elements for welcome step or steps without sidebar selectors
+      hideElements();
     }
-  }, [open, currentStep, steps, toast, handleNext]);
+  }, [currentStep, steps, open, hideElements, positionElements]);
 
   // If there's no sidebar selector for the current step and it's not step 0, move to the next step
   useEffect(() => {
-    // Clean up any previous timers
-    if (stepChangeTimerRef.current) {
-      clearTimeout(stepChangeTimerRef.current);
-    }
-    
+    // Skip this effect for step 0 (welcome) as it's handled separately
     if (open && currentStep > 0 && !steps[currentStep]?.sidebarSelector) {
-      console.log("No sidebar selector for step", currentStep, "moving to next step");
-      stepChangeTimerRef.current = setTimeout(() => {
-        if (open) { // Check if tour is still open
+      console.log(`Step ${currentStep} has no sidebar selector, moving to next step`);
+      
+      const timer = setTimeout(() => {
+        if (open) {
           handleNext();
         }
-      }, 500);
+      }, 1000);
       
-      return () => {
-        if (stepChangeTimerRef.current) {
-          clearTimeout(stepChangeTimerRef.current);
-          stepChangeTimerRef.current = null;
-        }
-      };
+      return () => clearTimeout(timer);
     }
   }, [currentStep, open, steps, handleNext]);
 
